@@ -1,6 +1,4 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/sofia-sans/wght.css';
-@import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
 @import '@fontsource-variable/gabarito/wght.css';
 @import '@fontsource-variable/figtree/wght.css';
 
@@ -19,21 +17,8 @@
   --bottom-nav: calc(4.5rem + env(safe-area-inset-bottom));
 }
 
-/* Look 1: lanes on a track. Ruled lines, no cards, tall condensed numbers. */
-:root[data-look='lanes'] {
-  --ground: light-dark(#ffffff, #0d0f12);
-  --surface: light-dark(#ffffff, #0d0f12);
-  --ink: light-dark(#0b0d10, #f5f6f7);
-  --muted: light-dark(#4f565f, #aab1ba);
-  --line: light-dark(#0b0d10, #59616c);
-  --quiet: light-dark(#e9ebee, #23272e);
-  --display: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
-  --body: 'Sofia Sans Variable', system-ui, sans-serif;
-  --round: 0px;
-}
-
-/* Look 2: a wall calendar. Separate cards, dated squares, rounded numbers. */
-:root[data-look='calendar'] {
+/* A wall calendar: separate cards, dated squares, rounded numbers. */
+:root {
   --ground: light-dark(#e4e6ea, #14161b);
   --surface: light-dark(#ffffff, #21242b);
   --ink: light-dark(#1c2027, #f3f4f6);

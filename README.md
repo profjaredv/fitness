@@ -2,7 +2,7 @@
 
 A private weekly training board for six family members. See `PLAN.md` for the build plan and `CLAUDE.md` for the project rules.
 
-**Status:** Phase 1. The Board shows invented people in two designs so that one can be chosen.
+**Status:** Phase 1. The Board shows invented people in the chosen calendar design.
 
 ## Run it locally
 
@@ -23,7 +23,7 @@ npm run dev
 | `npm run typecheck` | Types |
 | `npm run lint` | Lint rules |
 | `npm test` | Unit tests |
-| `npm run test:e2e` | Both Board designs at five widths, in light and dark mode |
+| `npm run test:e2e` | The Board at five widths, in light and dark mode |
 
 Run `npx playwright install chromium` once before the browser tests.
 

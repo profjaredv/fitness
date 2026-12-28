@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next'
 import { Nav } from '@/components/nav'
-import { getLook } from '@/lib/look'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -12,9 +11,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-look={await getLook()}>
+    <html lang="en">
       <body className="desk:flex">
         <a
           href="#main"
