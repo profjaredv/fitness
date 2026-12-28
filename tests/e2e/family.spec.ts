@@ -43,7 +43,7 @@ test.afterAll(async () => {
 })
 
 test('every screen sends a signed-out visitor to sign in', async ({ page, request }) => {
-  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x']) {
+  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal']) {
     await page.goto(path)
     await expect(page, path).toHaveURL(/\/sign-in$/)
   }
@@ -168,11 +168,48 @@ test('next week can be planned, and a workout can be changed and deleted', async
   await expect(nadia).toHaveURL(/\/today$/)
 })
 
+test('the Tonal password goes to its own route once and leaves the screen', async ({ request }) => {
+  const url = 'http://localhost:3100'
+  const data = { email: 'tonal@example.com', password: 'hunter2' }
+  const outsider = await request.post('/api/tonal/connect', { data, headers: { Origin: url } })
+  expect(outsider.status()).toBe(401)
+  const elsewhere = await nadiaContext.request.post('/api/tonal/connect', { data, headers: { Origin: 'https://evil.example' } })
+  expect(elsewhere.status()).toBe(403)
+
+  // Answered here, so that tests never contact Tonal.
+  const sent: unknown[] = []
+  await nadia.route('**/api/tonal/connect', route => {
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ status: 422, json: { error: 'Tonal did not accept that email and password.' } })
+  })
+  await nadia.goto('/me')
+  await nadia.getByRole('link', { name: 'Connect Tonal' }).tap()
+  await nadia.getByLabel('Tonal email address').fill(data.email)
+  await nadia.getByLabel('Tonal password').fill(data.password)
+  await nadia.getByRole('button', { name: 'Connect Tonal' }).tap()
+  await expect(nadia.getByText('did not accept')).toBeVisible()
+  expect(sent).toEqual([data])
+  await expect(nadia.getByLabel('Tonal password')).toHaveValue('')
+  await expect(nadia.getByLabel('Tonal email address')).toHaveValue(data.email)
+  expect(nadia.url()).not.toContain('hunter2')
+})
+
+test('the admin can turn Tonal off for everyone', async () => {
+  await admin.goto('/family')
+  await admin.getByRole('button', { name: 'Turn Tonal off' }).tap()
+  await expect(admin.getByRole('button', { name: 'Turn Tonal on' })).toBeVisible()
+  await nadia.goto('/me/tonal')
+  await expect(nadia.getByText('The admin has turned Tonal off.')).toBeVisible()
+  await expect(nadia.getByLabel('Tonal password')).toHaveCount(0)
+  await admin.getByRole('button', { name: 'Turn Tonal on' }).tap()
+  await expect(admin.getByRole('button', { name: 'Turn Tonal off' })).toBeVisible()
+})
+
 for (const width of [320, 390, 768, 1200, 1440]) {
   test(`every screen fits at ${width} px in light and dark`, async () => {
     const page = await nadiaContext.newPage()
     await page.setViewportSize({ width, height: 844 })
-    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/check-in']) {
+    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/check-in']) {
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
         await page.goto(path)

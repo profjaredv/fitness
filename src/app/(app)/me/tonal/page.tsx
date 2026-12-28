@@ -1,0 +1,61 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { disconnectTonalAction } from '../../actions'
+import { ActionForm } from '@/components/action-form'
+import { TonalForm } from '@/components/tonal-form'
+import { Card, Page, secondary } from '@/components/ui'
+import { hasTokenKey } from '@/lib/tonal/token-box'
+import { longDate, pacificDate } from '@/lib/time'
+import { getTonalConnection, getTonalSettings } from '@/server/tonal'
+import { requireMember } from '@/server/viewer'
+
+export const metadata: Metadata = { title: 'Tonal' }
+
+export default async function TonalPage() {
+  const member = await requireMember()
+  const [connection, settings] = await Promise.all([getTonalConnection(member.id), getTonalSettings(new Date())])
+  const ready = settings.enabled && hasTokenKey()
+
+  return (
+    <Page title="Tonal">
+      {connection && (
+        <Card title={connection.status === 'connected' ? 'Connected' : 'Reconnect Tonal'}>
+          <p>
+            {connection.status === 'connected'
+              ? `Connected on ${longDate(pacificDate(connection.connectedAt))}. Workouts do not arrive yet. That part gets added next, so keep logging by hand.`
+              : 'Tonal ended the connection. Enter your password again, or keep logging by hand.'}
+          </p>
+          <div className="mt-3">
+            <ActionForm action={disconnectTonalAction} confirm="Disconnect Tonal? The saved token is deleted right away.">
+              <button className={secondary}>Disconnect</button>
+            </ActionForm>
+          </div>
+        </Card>
+      )}
+
+      {connection?.status !== 'connected' && (
+        <>
+          <Card title="Before you connect">
+            <ul className="list-disc space-y-2 pl-5">
+              <li>This is an unofficial connection. Tonal does not offer or support it, and it can stop working.</li>
+              <li>Tonal’s terms may not allow it, and Tonal could act against your account.</li>
+              <li>Your password goes to Tonal once and is not saved. The board keeps an encrypted token instead.</li>
+              <li>Do not connect an account that belongs to anyone under 15.</li>
+              <li>You can skip this. Logging by hand earns the same points.</li>
+            </ul>
+          </Card>
+          <Card title="Your Tonal account">
+            {ready ? (
+              <TonalForm />
+            ) : (
+              <p>{settings.enabled ? 'Tonal is not set up on this board yet.' : 'The admin has turned Tonal off.'}</p>
+            )}
+          </Card>
+        </>
+      )}
+      <Link href="/me" className="inline-flex min-h-12 items-center font-semibold underline">
+        Back to Me
+      </Link>
+    </Page>
+  )
+}

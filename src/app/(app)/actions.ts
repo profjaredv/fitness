@@ -10,6 +10,7 @@ import { checkInInput, sendCheckIn } from '@/server/check-ins'
 import { UserError } from '@/server/guard'
 import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
 import * as plans from '@/server/plans'
+import { disconnectTonal, setTonalEnabled } from '@/server/tonal'
 import { requireAdmin, requireMember } from '@/server/viewer'
 import { closeReopenedWeek, reopenWeek } from '@/server/weeks'
 import { deleteWorkout, logWorkout, setMatch, updateWorkout, workoutInput } from '@/server/workouts'
@@ -211,6 +212,11 @@ export async function updateProfileAction(form: FormData) {
   )
 }
 
+export async function disconnectTonalAction() {
+  const member = await requireMember()
+  return run(() => disconnectTonal(member.id))
+}
+
 export async function signOutAction() {
   await getAuth().api.signOut({ headers: await headers() })
   redirect('/sign-in')
@@ -244,4 +250,9 @@ export async function reopenWeekAction(form: FormData) {
 export async function closeWeekAction(form: FormData) {
   await requireAdmin()
   return run(() => closeReopenedWeek(id(form), date(form, 'week'), new Date()))
+}
+
+export async function setTonalEnabledAction(form: FormData) {
+  await requireAdmin()
+  return run(() => setTonalEnabled(form.get('on') === 'yes'))
 }

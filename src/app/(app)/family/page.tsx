@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
-import { addMemberAction, closeWeekAction, removeMemberAction, reopenWeekAction } from '../actions'
+import { addMemberAction, closeWeekAction, removeMemberAction, reopenWeekAction, setTonalEnabledAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, primary, secondary } from '@/components/ui'
-import { weekLabel } from '@/lib/time'
+import { pacificInput, weekLabel } from '@/lib/time'
 import { listMembers } from '@/server/members'
+import { getTonalSettings } from '@/server/tonal'
 import { requireAdmin } from '@/server/viewer'
 import { closeDueWeeks, getHistory } from '@/server/weeks'
 
@@ -11,8 +12,9 @@ export const metadata: Metadata = { title: 'Family' }
 
 export default async function FamilyPage() {
   const admin = await requireAdmin()
-  await closeDueWeeks(new Date())
-  const members = await listMembers()
+  const now = new Date()
+  await closeDueWeeks(now)
+  const [members, tonal] = await Promise.all([listMembers(), getTonalSettings(now)])
   const histories = await Promise.all(members.map(m => getHistory(m.id)))
 
   return (
@@ -25,7 +27,8 @@ export default async function FamilyPage() {
             <p className="break-all">{m.email}</p>
             <p className="text-muted">
               {m.isAdmin && 'Admin. '}
-              {m.signedIn ? 'Has signed in.' : 'Has not signed in yet.'}
+              {m.signedIn ? 'Has signed in.' : 'Has not signed in yet.'}{' '}
+              {m.tonal === 'connected' ? 'Tonal is connected.' : m.tonal ? 'Tonal needs to be reconnected.' : 'Tonal is not connected.'}
             </p>
             {weeks
               .filter(w => w.status === 'reopened')
@@ -64,6 +67,24 @@ export default async function FamilyPage() {
           </Card>
         )
       })}
+      <Card title="Tonal for everyone">
+        <p>
+          {tonal.enabled
+            ? 'Tonal is on. Turning it off stops all contact with Tonal. Logging by hand keeps working.'
+            : 'Tonal is off. The board does not contact Tonal, and everyone can log by hand.'}
+        </p>
+        {tonal.enabled && tonal.blockedUntil && (
+          <p className="mt-2 font-semibold">
+            Tonal refused a request, so the board is waiting until {pacificInput(tonal.blockedUntil).replace('T', ' at ')} Pacific.
+          </p>
+        )}
+        <div className="mt-3">
+          <ActionForm action={setTonalEnabledAction}>
+            <input type="hidden" name="on" value={tonal.enabled ? 'no' : 'yes'} />
+            <button className={secondary}>{tonal.enabled ? 'Turn Tonal off' : 'Turn Tonal on'}</button>
+          </ActionForm>
+        </div>
+      </Card>
       {members.length < 6 && (
         <Card title="Add a person">
           <ActionForm key={members.length} action={addMemberAction} className="space-y-4">

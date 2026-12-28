@@ -15,6 +15,13 @@
       "when": 1798491596373,
       "tag": "0001_auth_and_week_totals",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798499972170,
+      "tag": "0002_tonal_connection",
+      "breakpoints": true
     }
   ]
 }

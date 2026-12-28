@@ -22,7 +22,7 @@ let nadia: string
 let otis: string
 
 beforeEach(async () => {
-  await getDb().execute(sql`truncate auth_user, members, auth_rate_limit, auth_verification cascade`)
+  await getDb().execute(sql`truncate auth_user, members, board_settings, auth_rate_limit, auth_verification cascade`)
   await addMember({ name: 'Nadia', email: 'nadia@example.com' })
   await addMember({ name: 'Otis', email: 'otis@example.com' })
   const rows = await getDb().select().from(members)

@@ -4,6 +4,7 @@ import { signOutAction, signOutEverywhereAction, updateProfileAction } from '../
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, secondary } from '@/components/ui'
 import { longDate, pacificDate, weekLabel } from '@/lib/time'
+import { getTonalConnection } from '@/server/tonal'
 import { requireMember } from '@/server/viewer'
 import { closeDueWeeks, getHistory } from '@/server/weeks'
 import { getRecentWorkouts } from '@/server/workouts'
@@ -13,7 +14,11 @@ export const metadata: Metadata = { title: 'Me' }
 export default async function MePage() {
   const member = await requireMember()
   await closeDueWeeks(new Date())
-  const [history, workouts] = await Promise.all([getHistory(member.id), getRecentWorkouts(member.id, 10)])
+  const [history, workouts, tonal] = await Promise.all([
+    getHistory(member.id),
+    getRecentWorkouts(member.id, 10),
+    getTonalConnection(member.id),
+  ])
 
   return (
     <Page title={member.displayName}>
@@ -57,6 +62,13 @@ export default async function MePage() {
             </li>
           ))}
         </ul>
+      </Card>
+
+      <Card title="Tonal">
+        <Link href="/me/tonal" className="flex min-h-12 items-center justify-between gap-3 font-semibold">
+          {tonal === null ? 'Connect Tonal' : tonal.status === 'connected' ? 'Connected' : 'Reconnect Tonal'}
+          <span aria-hidden="true">→</span>
+        </Link>
       </Card>
 
       <Card title="Name and privacy">

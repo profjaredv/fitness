@@ -81,9 +81,11 @@ export function listMembers() {
       isAdmin: members.isAdmin,
       email: authUser.email,
       signedIn: authUser.emailVerified,
+      tonal: tonalConnections.status,
     })
     .from(members)
     .leftJoin(authUser, eq(members.userId, authUser.id))
+    .leftJoin(tonalConnections, eq(tonalConnections.memberId, members.id))
     .where(eq(members.active, true))
     .orderBy(asc(members.createdAt))
 }

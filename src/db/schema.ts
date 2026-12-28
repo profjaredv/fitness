@@ -54,10 +54,26 @@ export const members = pgTable('members', {
 export const tonalConnections = pgTable('tonal_connections', {
   memberId: memberId().primaryKey(),
   tonalUserId: text('tonal_user_id').notNull(),
+  connectedAt: utc('connected_at').notNull().defaultNow(),
   encryptedRefreshToken: text('encrypted_refresh_token').notNull(),
   keyVersion: integer('key_version').notNull(),
   status: connectionStatus('status').notNull().default('connected'),
   lastSyncedAt: utc('last_synced_at'),
+})
+
+/** One row per try, removed after a success. Limits password guessing to 5 failures an hour. */
+export const tonalAttempts = pgTable(
+  'tonal_attempts',
+  { id: id(), memberId: memberId(), at: utc('at').notNull() },
+  t => [index('tonal_attempts_member_idx').on(t.memberId, t.at)],
+)
+
+/** A single row of settings for the whole board. */
+export const boardSettings = pgTable('board_settings', {
+  id: integer('id').primaryKey().default(1),
+  tonalEnabled: boolean('tonal_enabled').notNull().default(true),
+  /** Set when Tonal refuses a request. Nothing contacts Tonal before this time. */
+  tonalBlockedUntil: utc('tonal_blocked_until'),
 })
 
 export const plans = pgTable(

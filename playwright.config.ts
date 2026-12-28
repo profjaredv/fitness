@@ -22,6 +22,7 @@ export default defineConfig({
       DATABASE_URL: process.env.DATABASE_URL ?? '',
       BETTER_AUTH_URL: url,
       BETTER_AUTH_SECRET: 'only-for-tests-only-for-tests-only-for-tests',
+      TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
       EMAIL_OUTBOX_FILE: '.outbox.e2e.jsonl',
     },
   },

@@ -9,7 +9,7 @@ export default async function setup() {
   execFileSync('node', ['scripts/migrate.ts'], { stdio: 'inherit' })
   const client = new pg.Client({ connectionString: url })
   await client.connect()
-  await client.query('truncate auth_user, members, auth_rate_limit, auth_verification cascade')
+  await client.query('truncate auth_user, members, board_settings, auth_rate_limit, auth_verification cascade')
   await client.end()
   rmSync('.outbox.e2e.jsonl', { force: true })
   execFileSync('node', ['scripts/seed-admin.ts'], { env: { ...process.env, ADMIN_EMAIL: 'admin@example.com' } })
