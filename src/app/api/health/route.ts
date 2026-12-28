@@ -3,7 +3,7 @@ import { getDb } from '@/db'
 
 export const dynamic = 'force-dynamic'
 
-const required = ['DATABASE_URL', 'BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'RESEND_API_KEY', 'EMAIL_FROM', 'ADMIN_EMAIL']
+const required = ['DATABASE_URL', 'BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'RESEND_KEY', 'EMAIL_FROM', 'ADMIN_EMAIL']
 
 /** Railway calls this before it sends traffic to a new deploy. */
 export async function GET() {

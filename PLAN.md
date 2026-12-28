@@ -65,7 +65,7 @@ If the hourly job misses its hour, the next run picks up anything overdue.
 
 ### Environment variables
 
-`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64), `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_EMAIL`
+`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64), `RESEND_KEY`, `EMAIL_FROM`, `ADMIN_EMAIL`
 
 Set these in Railway and in a local `.env` file that is listed in `.gitignore`. Use a different `TOKEN_ENCRYPTION_KEY` locally. Save the production key in your password manager, because losing it means everyone has to reconnect Tonal.
 

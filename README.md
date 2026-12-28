@@ -29,7 +29,7 @@ Fill in `BETTER_AUTH_SECRET` and `ADMIN_EMAIL` in `.env` before the seed step. S
 | `npm run test:db` | Rules and permissions against Postgres |
 | `npm run test:e2e` | The whole app in a browser, on every screen at five widths, in light and dark mode |
 
-The last two empty the database they use. Set `DATABASE_URL` to `${{Postgres.DATABASE_URL}}` on both `web` and `jobs`. Match the name to your database service. The `web` service also needs `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, and `ADMIN_EMAIL`. The health check fails until they are all set, so Railway keeps the previous version running, and the log names what is missing.
+The last two empty the database they use. Set `DATABASE_URL` to `${{Postgres.DATABASE_URL}}` on both `web` and `jobs`. Match the name to your database service. The `web` service also needs `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `RESEND_KEY`, `EMAIL_FROM`, and `ADMIN_EMAIL`. The health check fails until they are all set, so Railway keeps the previous version running, and the log names what is missing.
 
 Each start creates the admin from `ADMIN_EMAIL` if there is none. The admin adds everyone else under **Me > Manage the family**.
 
