@@ -30,9 +30,17 @@ export const planInput = z.object({
 })
 
 /** Creates the plan and its dated sessions, from today on. A start date in the past sets the week number. */
-export function createPlan(memberId: string, input: z.infer<typeof planInput>, now: Date) {
+export function createPlan(
+  memberId: string,
+  input: z.infer<typeof planInput>,
+  now: Date,
+  /** Set for a program found on Tonal. The plans it replaces keep this week, and the new one starts on Monday. */
+  tonal: { id: string; coach: string | null; replaces: { id: string }[] } | null = null,
+) {
   return asMember(memberId, async tx => {
+    for (const old of tonal?.replaces ?? []) await end(tx, memberId, old.id, now)
     const today = pacificDate(now)
+    const from = tonal?.replaces.length ? addDays(weekStartOf(today), 7) : today
     const firstWeek = weekStartOf(input.startDate)
     if (input.startDate > addDays(today, 366)) throw new UserError('Choose a start date within the next year.')
     if (addDays(firstWeek, input.weeks * 7) <= today) throw new UserError('That plan would already be over.')
@@ -43,7 +51,9 @@ export function createPlan(memberId: string, input: z.infer<typeof planInput>, n
         memberId,
         name: input.name,
         kind: input.kind,
-        source: 'manual',
+        source: tonal ? 'tonal' : 'manual',
+        tonalProgramId: tonal?.id,
+        coach: tonal?.coach,
         startDate: input.startDate,
         weeks: input.weeks,
       })
@@ -57,7 +67,7 @@ export function createPlan(memberId: string, input: z.infer<typeof planInput>, n
     for (let week = 0; week < input.weeks; week++) {
       for (const d of input.days) {
         const date = addDays(firstWeek, week * 7 + d.weekday - 1)
-        if (date < today || date < input.startDate) continue
+        if (date < from || date < input.startDate) continue
         dated.push({ memberId, planId, date, title: d.title, kind: input.kind, targetMinutes: d.minutes })
       }
     }
@@ -68,22 +78,23 @@ export function createPlan(memberId: string, input: z.infer<typeof planInput>, n
 }
 
 /** Stops a plan after this week. This week's sessions stay, so ending a plan cannot raise a score. */
-export function endPlan(memberId: string, planId: string, now: Date) {
-  return asMember(memberId, async tx => {
-    const ended = await tx
-      .update(plans)
-      .set({ status: 'archived' })
-      .where(and(eq(plans.id, planId), eq(plans.memberId, memberId), eq(plans.status, 'active')))
-      .returning({ id: plans.id })
-    if (ended.length === 0) throw new UserError('That plan was not found.')
-    await tx.delete(plannedSessions).where(
-      and(
-        eq(plannedSessions.planId, planId),
-        eq(plannedSessions.memberId, memberId),
-        gte(plannedSessions.date, addDays(weekStartOf(pacificDate(now)), 7)),
-      ),
-    )
-  })
+export const endPlan = (memberId: string, planId: string, now: Date) =>
+  asMember(memberId, tx => end(tx, memberId, planId, now))
+
+async function end(tx: Tx, memberId: string, planId: string, now: Date) {
+  const ended = await tx
+    .update(plans)
+    .set({ status: 'archived' })
+    .where(and(eq(plans.id, planId), eq(plans.memberId, memberId), eq(plans.status, 'active')))
+    .returning({ id: plans.id })
+  if (ended.length === 0) throw new UserError('That plan was not found.')
+  await tx.delete(plannedSessions).where(
+    and(
+      eq(plannedSessions.planId, planId),
+      eq(plannedSessions.memberId, memberId),
+      gte(plannedSessions.date, addDays(weekStartOf(pacificDate(now)), 7)),
+    ),
+  )
 }
 
 export function getPlans(memberId: string) {

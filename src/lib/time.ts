@@ -72,4 +72,7 @@ const format = (date: DateString, options: Intl.DateTimeFormatOptions) =>
 export const dayName = (date: DateString) => format(date, { weekday: 'long' })
 export const shortDate = (date: DateString) => format(date, { month: 'short', day: 'numeric' })
 export const longDate = (date: DateString) => format(date, { weekday: 'long', month: 'long', day: 'numeric' })
+/** Such as "2:05 AM". */
+export const pacificTime = (at: Date) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: ZONE, hour: 'numeric', minute: '2-digit' }).format(at)
 export const weekLabel = (weekStart: DateString) => `${shortDate(weekStart)} to ${shortDate(addDays(weekStart, 6))}`

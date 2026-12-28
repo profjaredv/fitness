@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { disconnectTonalAction } from '../../actions'
+import { disconnectTonalAction, syncNowAction } from '../../actions'
 import { ActionForm } from '@/components/action-form'
 import { TonalForm } from '@/components/tonal-form'
 import { Card, Page, secondary } from '@/components/ui'
 import { hasTokenKey } from '@/lib/tonal/token-box'
-import { longDate, pacificDate } from '@/lib/time'
+import { longDate, pacificDate, pacificTime } from '@/lib/time'
 import { getTonalConnection, getTonalSettings } from '@/server/tonal'
 import { requireMember } from '@/server/viewer'
 
@@ -20,16 +20,32 @@ export default async function TonalPage() {
     <Page title="Tonal">
       {connection && (
         <Card title={connection.status === 'connected' ? 'Connected' : 'Reconnect Tonal'}>
-          <p>
-            {connection.status === 'connected'
-              ? `Connected on ${longDate(pacificDate(connection.connectedAt))}. Workouts do not arrive yet. That part gets added next, so keep logging by hand.`
-              : 'Tonal ended the connection. Enter your password again, or keep logging by hand.'}
-          </p>
-          <div className="mt-3">
+          {connection.status === 'connected' ? (
+            <>
+              <p>Workouts arrive every night at 2 a.m. Pacific. Rate each one on the Today screen so that it earns effort points.</p>
+              <p className="mt-2 text-muted">
+                {connection.lastSyncedAt
+                  ? `Last synced ${longDate(pacificDate(connection.lastSyncedAt))} at ${pacificTime(connection.lastSyncedAt)} Pacific.`
+                  : 'Not synced yet.'}
+              </p>
+              {connection.failed && <p className="mt-2 font-semibold">The last sync did not finish. Your saved workouts are safe.</p>}
+            </>
+          ) : (
+            <p>Tonal ended the connection. Enter your password again, or keep logging by hand.</p>
+          )}
+          <div className="mt-3 flex flex-wrap items-start gap-3">
+            {connection.status === 'connected' && ready && (
+              <ActionForm action={syncNowAction} done="Synced.">
+                <button className={secondary}>Sync now</button>
+              </ActionForm>
+            )}
             <ActionForm action={disconnectTonalAction} confirm="Disconnect Tonal? The saved token is deleted right away.">
               <button className={secondary}>Disconnect</button>
             </ActionForm>
           </div>
+          {connection.status === 'connected' && ready && (
+            <p className="mt-3 text-muted">A sync can take a minute. It reads your last 14 days, once every 15 minutes at most.</p>
+          )}
         </Card>
       )}
 

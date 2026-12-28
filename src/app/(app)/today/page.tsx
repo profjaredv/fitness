@@ -6,6 +6,7 @@ import { StatusLabel } from '@/components/icons'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, longDate, pacificDate, weekDates, weekday, weekStartOf } from '@/lib/time'
 import { checkInWeek, getCheckIn } from '@/server/check-ins'
+import { getNewProgram } from '@/server/sync'
 import { requireMember } from '@/server/viewer'
 import { getActivity, getOwnWeek } from '@/server/weeks'
 import { getUnrated, getWorkout } from '@/server/workouts'
@@ -20,17 +21,19 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const checkIn = checkInWeek(now)
   const loggedId = (await searchParams).logged
 
-  const [week, next, activity, unrated, sent, logged] = await Promise.all([
+  const [week, next, activity, unrated, sent, logged, program] = await Promise.all([
     getOwnWeek(member.id, thisWeek, now),
     getOwnWeek(member.id, addDays(thisWeek, 7), now),
     getActivity(member.id, now),
-    getUnrated(member.id),
+    getUnrated(member.id, now),
     checkIn ? getCheckIn(member.id, checkIn) : null,
     typeof loggedId === 'string' && /^[0-9a-f-]{36}$/.test(loggedId) ? getWorkout(member.id, loggedId) : null,
+    getNewProgram(member.id, now),
   ])
   const upcoming = [...week.planned, ...next.planned].find(p => p.status === 'planned' && p.date >= today)
 
   const todo: { href: string; text: string }[] = []
+  if (program) todo.push({ href: '/plan/new?from=tonal', text: `Choose your days for ${program.name}` })
   if (checkIn && !sent?.submittedAt) todo.push({ href: '/check-in', text: 'Send your weekly check-in by Monday at noon' })
   if (week.facts.unexplained > 0) {
     const n = week.facts.unexplained

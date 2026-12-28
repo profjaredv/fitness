@@ -28,6 +28,23 @@ const memberId = () =>
     .notNull()
     .references(() => members.id, { onDelete: 'cascade' })
 
+export type WorkoutDetails = {
+  note?: string
+  /** Pounds lifted, from Tonal. */
+  volume?: number
+  inProgram?: boolean
+  /** Null when Tonal was asked and had no program for this workout. Missing when it was not asked yet. */
+  program?: {
+    id: string
+    name: string
+    coach: string | null
+    week: number | null
+    day: number | null
+    weeks: number | null
+    perWeek: number | null
+  } | null
+} | null
+
 export const activityKind = pgEnum('activity_kind', ['tonal', 'run', 'other'])
 export const planSource = pgEnum('plan_source', ['tonal', 'manual'])
 export const planStatus = pgEnum('plan_status', ['active', 'finished', 'archived'])
@@ -59,6 +76,13 @@ export const tonalConnections = pgTable('tonal_connections', {
   keyVersion: integer('key_version').notNull(),
   status: connectionStatus('status').notNull().default('connected'),
   lastSyncedAt: utc('last_synced_at'),
+  // Set while a sync runs, so that two syncs cannot use the same refresh token.
+  syncingSince: utc('syncing_since'),
+  lastAttemptAt: utc('last_attempt_at'),
+  // Our own short summary of the last problem. Never holds Tonal's text.
+  lastError: text('last_error'),
+  // The Tonal program this person chose not to follow on the board.
+  dismissedProgramId: text('dismissed_program_id'),
 })
 
 /** One row per try, removed after a success. Limits password guessing to 5 failures an hour. */
@@ -127,9 +151,11 @@ export const sessions = pgTable(
     minutes: integer('minutes').notNull(),
     distance: doublePrecision('distance'),
     rating: smallint('rating'),
-    details: jsonb('details'),
+    details: jsonb('details').$type<WorkoutDetails>(),
     planId: uuid('plan_id').references(() => plans.id, { onDelete: 'set null' }),
     duplicateOf: uuid('duplicate_of').references((): AnyPgColumn => sessions.id, { onDelete: 'set null' }),
+    // Set when the person says that this is not a copy of another workout.
+    countsSeparately: boolean('counts_separately').notNull().default(false),
     deletedAt: utc('deleted_at'),
     createdAt: createdAt(),
   },

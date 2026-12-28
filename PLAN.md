@@ -57,9 +57,9 @@ Railway cron runs on UTC, so the hourly job checks the current time in `America/
 
 | Job | Pacific time |
 |---|---|
-| Tonal sync | Nightly at 2 a.m. |
+| Tonal sync | Nightly at 2 a.m., and Monday at 11 a.m., an hour before scores lock |
 | Plan reminder email | Sunday at 6 p.m. |
-| Close the week and email the results | Monday at noon, after a fresh Tonal sync |
+| Close the week and email the results | Monday at noon |
 
 If the hourly job misses its hour, the next run picks up anything overdue.
 
@@ -184,7 +184,7 @@ Sync members one at a time. One member's failure must not stop the others. Valid
 - **Effort rating:** Use 1 to 10 with plain labels: 2 easy, 4 moderate, 6 hard, 8 very hard, 10 all out. Every session gets one, including Tonal workouts.
 - **Matching:** Match a session to a planned session of the same kind on the same day, then in the same week. The person can change the match.
 - **Extra sessions:** An unplanned session can replace one missed session in the same week.
-- **Duplicates:** If two sessions from different sources overlap by more than half of the shorter one, count only one. Prefer Tonal, then imported, then manual. Keep the rating, and let the person undo it.
+- **Duplicates:** If two sessions from different sources overlap by more than half of the shorter one, count only one. A Tonal workout logged by hand on the same day as a synced one also counts once, even if the times do not overlap. Prefer Tonal, then imported, then manual. Keep the rating, and let the person undo it.
 
 ## 9. Weekly scoring (rules version 1)
 

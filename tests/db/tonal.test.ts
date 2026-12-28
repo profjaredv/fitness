@@ -46,7 +46,9 @@ it('saves an encrypted token and nothing else private', async () => {
   expect(row).toMatchObject({ tonalUserId: 'tonal-1', status: 'connected' })
   expect(openToken(row!.encryptedRefreshToken, row!.keyVersion, nadia)).toBe('refresh-token')
   expect(JSON.stringify(row)).not.toMatch(/refresh-token|id-token|hunter2|tonal@example|150/)
-  expect(await getTonalConnection(nadia)).toEqual({ status: 'connected', connectedAt: now })
+  expect(await getTonalConnection(nadia)).toEqual({
+    status: 'connected', connectedAt: now, lastSyncedAt: null, failed: false,
+  })
   await disconnectTonal(nadia)
   expect(await getDb().select().from(tonalConnections)).toHaveLength(0)
 })

@@ -10,10 +10,11 @@ import { checkInInput, sendCheckIn } from '@/server/check-ins'
 import { UserError } from '@/server/guard'
 import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
 import * as plans from '@/server/plans'
+import { dismissProgram, getNewProgram, syncNow } from '@/server/sync'
 import { disconnectTonal, setTonalEnabled } from '@/server/tonal'
 import { requireAdmin, requireMember } from '@/server/viewer'
 import { closeReopenedWeek, reopenWeek } from '@/server/weeks'
-import { deleteWorkout, logWorkout, setMatch, updateWorkout, workoutInput } from '@/server/workouts'
+import { deleteWorkout, logWorkout, matchToday, setMatch, splitCopy, updateWorkout, workoutInput } from '@/server/workouts'
 
 export type ActionResult = { error: string } | null
 
@@ -58,7 +59,13 @@ export async function createPlanAction(form: FormData) {
       weeks: number(form, 'weeks'),
       days,
     })
-    await plans.createPlan(member.id, input, new Date())
+    const now = new Date()
+    // The form only says which program it is for. Everything else about it is looked up here.
+    const programId = text(form, 'programId')
+    const program = programId ? await getNewProgram(member.id, now) : null
+    if (programId && program?.id !== programId) throw new UserError('Your Tonal program changed. Reload this page.')
+    await plans.createPlan(member.id, input, now, program)
+    await matchToday(member.id, now)
   })
   if (result) return result
   redirect('/plan')
@@ -179,6 +186,11 @@ export async function setMatchAction(form: FormData) {
   return run(() => setMatch(member.id, id(form), optionalId(form, 'plannedId'), new Date()))
 }
 
+export async function splitCopyAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => splitCopy(member.id, id(form), new Date()))
+}
+
 export async function deleteWorkoutAction(form: FormData) {
   const member = await requireMember()
   const result = await run(() => deleteWorkout(member.id, id(form), new Date()))
@@ -210,6 +222,21 @@ export async function updateProfileAction(form: FormData) {
       profileInput.parse({ name: text(form, 'name'), showDetails: form.get('showDetails') === 'on' }),
     ),
   )
+}
+
+export async function syncNowAction() {
+  const member = await requireMember()
+  const result = await run(() => syncNow(member.id, new Date()))
+  // A sync that stops partway can still have saved workouts or ended the connection.
+  revalidatePath('/', 'layout')
+  return result
+}
+
+export async function dismissProgramAction(form: FormData) {
+  const member = await requireMember()
+  const result = await run(() => dismissProgram(member.id, z.string().max(64).parse(form.get('programId'))))
+  if (result) return result
+  redirect('/plan')
 }
 
 export async function disconnectTonalAction() {

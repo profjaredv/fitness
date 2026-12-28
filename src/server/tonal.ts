@@ -1,4 +1,4 @@
-import { and, count, eq, gt, lte } from 'drizzle-orm'
+import { and, count, eq, gt, isNotNull, lte } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '../db/index.ts'
 import { boardSettings, tonalAttempts, tonalConnections } from '../db/schema.ts'
@@ -31,7 +31,7 @@ export function nextNight(now: Date) {
   return tonight > now ? tonight : pacificInstant(addDays(today, 1), '02:00')
 }
 
-async function holdUntilNextNight(now: Date) {
+export async function holdUntilNextNight(now: Date) {
   const tonalBlockedUntil = nextNight(now)
   await getDb()
     .insert(boardSettings)
@@ -42,7 +42,12 @@ async function holdUntilNextNight(now: Date) {
 /** The member's connection, without the token. */
 export async function getTonalConnection(memberId: string) {
   const [row] = await getDb()
-    .select({ status: tonalConnections.status, connectedAt: tonalConnections.connectedAt })
+    .select({
+      status: tonalConnections.status,
+      connectedAt: tonalConnections.connectedAt,
+      lastSyncedAt: tonalConnections.lastSyncedAt,
+      failed: isNotNull(tonalConnections.lastError).mapWith(Boolean),
+    })
     .from(tonalConnections)
     .where(eq(tonalConnections.memberId, memberId))
   return row ?? null
@@ -56,6 +61,7 @@ export const connectInput = z.object({
 const messages = {
   rejected: 'Tonal did not accept that email and password.',
   blocked: 'Tonal refused the connection. The board will not try again until tomorrow. You can still log by hand.',
+  missing: 'Tonal did not answer. Try again later.',
   changed: 'Tonal answered in a way the board does not understand. Nothing was saved.',
   unavailable: 'Tonal did not answer. Try again later.',
 } as const
@@ -90,6 +96,8 @@ export async function connectTonal(memberId: string, input: z.infer<typeof conne
       keyVersion,
       status: 'connected' as const,
       connectedAt: now,
+      syncingSince: null,
+      lastError: null,
     }
     await asMember(memberId, async tx => {
       await tx

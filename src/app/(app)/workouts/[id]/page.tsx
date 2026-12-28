@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { deleteWorkoutAction, setMatchAction, updateWorkoutAction } from '../../actions'
+import { deleteWorkoutAction, setMatchAction, splitCopyAction, updateWorkoutAction } from '../../actions'
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, secondary } from '@/components/ui'
 import { WorkoutForm } from '@/components/workout-form'
@@ -16,10 +16,17 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const { id } = await params
   const found = /^[0-9a-f-]{36}$/.test(id) ? await getWorkout(member.id, id) : null
   if (!found) notFound()
-  const { workout, match, open } = found
+  const { workout, copies, match, open } = found
   const date = pacificDate(workout.startedAt)
   const { isOpen } = await getOwnWeek(member.id, weekStartOf(date), new Date())
-  const note = (workout.details as { note?: string } | null)?.note ?? ''
+  const { note = '', volume, program } = workout.details ?? {}
+  const synced = workout.source !== 'manual'
+  const facts = [
+    `${workout.minutes} minutes`,
+    volume && `${volume.toLocaleString('en-US')} pounds lifted`,
+    program && [program.name, program.week && `week ${program.week}`, program.day && `day ${program.day}`].filter(Boolean).join(', '),
+  ].filter(Boolean)
+  const sources = { tonal: 'Tonal', import: 'another app, through Tonal', manual: 'your own log' }
 
   if (!isOpen) {
     return (
@@ -55,8 +62,28 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           <button className={secondary}>Change</button>
         </ActionForm>
       </Card>
-      <Card title="Details">
+      {synced && (
+        <Card title={workout.source === 'tonal' ? 'From Tonal' : 'From another app'}>
+          <ul>{facts.map(f => <li key={String(f)}>{f}</li>)}</ul>
+          {workout.source === 'import' && <p className="mt-2 text-muted">Tonal imported this workout.</p>}
+        </Card>
+      )}
+      {copies.map(c => (
+        <Card key={c.id} title="Counted once">
+          <p>
+            {c.title}, {c.minutes} minutes, from {sources[c.source]} looks like the same workout, so it does not count twice.
+          </p>
+          <div className="mt-3">
+            <ActionForm action={splitCopyAction}>
+              <input type="hidden" name="id" value={c.id} />
+              <button className={secondary}>Count it separately</button>
+            </ActionForm>
+          </div>
+        </Card>
+      ))}
+      <Card title={synced ? 'Your rating' : 'Details'}>
         <WorkoutForm
+          synced={synced}
           action={updateWorkoutAction}
           id={id}
           defaults={{

@@ -82,6 +82,8 @@ export function listMembers() {
       email: authUser.email,
       signedIn: authUser.emailVerified,
       tonal: tonalConnections.status,
+      tonalError: tonalConnections.lastError,
+      tonalSyncedAt: tonalConnections.lastSyncedAt,
     })
     .from(members)
     .leftJoin(authUser, eq(members.userId, authUser.id))

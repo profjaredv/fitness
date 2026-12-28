@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { addMemberAction, closeWeekAction, removeMemberAction, reopenWeekAction, setTonalEnabledAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, primary, secondary } from '@/components/ui'
-import { pacificInput, weekLabel } from '@/lib/time'
+import { pacificDate, pacificInput, shortDate, weekLabel } from '@/lib/time'
 import { listMembers } from '@/server/members'
 import { getTonalSettings } from '@/server/tonal'
 import { requireAdmin } from '@/server/viewer'
@@ -29,6 +29,8 @@ export default async function FamilyPage() {
               {m.isAdmin && 'Admin. '}
               {m.signedIn ? 'Has signed in.' : 'Has not signed in yet.'}{' '}
               {m.tonal === 'connected' ? 'Tonal is connected.' : m.tonal ? 'Tonal needs to be reconnected.' : 'Tonal is not connected.'}
+              {m.tonalSyncedAt && ` Last synced ${shortDate(pacificDate(m.tonalSyncedAt))}.`}
+              {m.tonalError && ` The last sync failed at ${m.tonalError}.`}
             </p>
             {weeks
               .filter(w => w.status === 'reopened')

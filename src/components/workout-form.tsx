@@ -21,7 +21,7 @@ const effort: Record<number, string> = {
 }
 
 export function WorkoutForm({
-  action, defaults, id, plannedId, latestStart,
+  action, defaults, id, plannedId, latestStart, synced = false,
 }: {
   action: (form: FormData) => Promise<ActionResult>
   defaults: WorkoutDefaults
@@ -30,6 +30,8 @@ export function WorkoutForm({
   plannedId?: string
   /** Set for a new log, to offer a different start time. */
   latestStart?: string
+  /** The type, minutes, and name came from Tonal and cannot change here. */
+  synced?: boolean
 }) {
   const [minutes, setMinutes] = useState(String(defaults.minutes))
   const [rating, setRating] = useState(defaults.rating)
@@ -48,7 +50,15 @@ export function WorkoutForm({
       {id && <input type="hidden" name="id" value={id} />}
       {plannedId && <input type="hidden" name="plannedId" value={plannedId} />}
 
-      <fieldset>
+      {synced && (
+        <>
+          <input type="hidden" name="kind" value={defaults.kind} />
+          <input type="hidden" name="minutes" value={defaults.minutes} />
+          <input type="hidden" name="title" value={defaults.title} />
+        </>
+      )}
+
+      {!synced && <fieldset>
         <legend className="mb-1 font-semibold">Type</legend>
         <div className="grid grid-cols-3 gap-2">
           {kinds.map(([value, label]) => (
@@ -58,9 +68,9 @@ export function WorkoutForm({
             </label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
 
-      <div>
+      {!synced && <div>
         <label htmlFor="minutes" className="mb-1 block font-semibold">
           Minutes
         </label>
@@ -84,7 +94,7 @@ export function WorkoutForm({
             +
           </button>
         </div>
-      </div>
+      </div>}
 
       <fieldset>
         <legend className="mb-1 font-semibold">
@@ -114,12 +124,14 @@ export function WorkoutForm({
 
       <details open={Boolean(id)}>
         <summary className="flex min-h-12 cursor-pointer items-center font-semibold underline">
-          Name, distance, and more
+          {synced ? 'Distance and note' : 'Name, distance, and more'}
         </summary>
         <div className="space-y-4 pt-2">
-          <Field label="Name">
-            <input className={input} name="title" maxLength={60} defaultValue={defaults.title} />
-          </Field>
+          {!synced && (
+            <Field label="Name">
+              <input className={input} name="title" maxLength={60} defaultValue={defaults.title} />
+            </Field>
+          )}
           <Field label="Distance in miles">
             <input
               className={input}

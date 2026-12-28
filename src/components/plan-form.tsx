@@ -1,13 +1,16 @@
 'use client'
 
 import { useState } from 'react'
+import type { NewProgram } from '@/server/sync'
 import { createPlanAction } from '@/app/(app)/actions'
 import { ActionForm } from './action-form'
 import { Card, chip, Field, input, kinds, primary } from './ui'
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-export function PlanForm({ today }: { today: string }) {
+const list = new Intl.ListFormat('en-US')
+
+export function PlanForm({ today, program }: { today: string; program?: NewProgram }) {
   const [days, setDays] = useState<number[]>([])
   const toggle = (day: number) =>
     setDays(d => (d.includes(day) ? d.filter(x => x !== day) : [...d, day].sort((a, b) => a - b)))
@@ -16,10 +19,23 @@ export function PlanForm({ today }: { today: string }) {
     <ActionForm action={createPlanAction} className="space-y-4">
       <Card>
         <div className="space-y-4">
+          {program && (
+            <>
+              <input type="hidden" name="programId" value={program.id} />
+              <input type="hidden" name="kind" value="tonal" />
+              {program.coach && <p>Coach: <b>{program.coach}</b></p>}
+              {program.replaces.length > 0 && (
+                <p>
+                  This replaces {list.format(program.replaces.map(p => p.name))}. This week stays as it is, and the new
+                  plan starts on Monday.
+                </p>
+              )}
+            </>
+          )}
           <Field label="Plan name">
-            <input className={input} name="name" required maxLength={60} placeholder="Half Marathon" />
+            <input className={input} name="name" required maxLength={60} placeholder="Half Marathon" defaultValue={program?.name} />
           </Field>
-          <fieldset>
+          {!program && <fieldset>
             <legend className="mb-1 font-semibold">Type</legend>
             <div className="grid grid-cols-3 gap-2">
               {kinds.map(([value, label]) => (
@@ -29,20 +45,23 @@ export function PlanForm({ today }: { today: string }) {
                 </label>
               ))}
             </div>
-          </fieldset>
+          </fieldset>}
           <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
             <Field label="Start date">
-              <input className={input} name="startDate" type="date" required defaultValue={today} />
+              <input className={input} name="startDate" type="date" required defaultValue={program?.startDate ?? today} />
             </Field>
             <Field label="Weeks">
-              <input className={input} name="weeks" type="number" inputMode="numeric" min={1} max={52} required defaultValue={8} />
+              <input className={input} name="weeks" type="number" inputMode="numeric" min={1} max={52} required defaultValue={program?.weeks ?? 8} />
             </Field>
           </div>
-          <p className="text-muted">Already partway through? Enter the date you really started.</p>
+          <p className="text-muted">
+            {program ? 'The start date comes from the program week of your last workout.' : 'Already partway through? Enter the date you really started.'}
+          </p>
         </div>
       </Card>
 
       <Card title="A typical week">
+        {program?.perWeek && <p className="mb-3">This program has {program.perWeek} workouts a week.</p>}
         <fieldset>
           <legend className="mb-1 font-semibold">Training days</legend>
           <div className="grid grid-cols-7 gap-1">
@@ -65,7 +84,7 @@ export function PlanForm({ today }: { today: string }) {
         {days.map(day => (
           <div key={day} className="mt-4 grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
             <Field label={weekdays[day - 1]!}>
-              <input className={input} name={`title-${day}`} maxLength={60} placeholder="Easy run" />
+              <input className={input} name={`title-${day}`} maxLength={60} placeholder={program ? 'Upper body' : 'Easy run'} />
             </Field>
             <Field label="Minutes">
               <input

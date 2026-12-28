@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import pg from 'pg'
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
 
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
@@ -203,6 +204,51 @@ test('the admin can turn Tonal off for everyone', async () => {
   await expect(nadia.getByLabel('Tonal password')).toHaveCount(0)
   await admin.getByRole('button', { name: 'Turn Tonal on' }).tap()
   await expect(admin.getByRole('button', { name: 'Turn Tonal off' })).toBeVisible()
+})
+
+test('a synced workout can be rated, and its program becomes a plan', async () => {
+  // Saved straight to the database, as the nightly sync would, so that tests never contact Tonal.
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
+  await db.connect()
+  const { rows } = await db.query("select id from members where display_name = 'Nadia'")
+  await db.query(
+    `insert into tonal_connections (member_id, tonal_user_id, encrypted_refresh_token, key_version, last_synced_at)
+     values ($1, 'tonal-1', 'not-a-token', 1, now())`,
+    [rows[0].id],
+  )
+  const details = {
+    volume: 9000, inProgram: true,
+    program: { id: 'prog-1', name: 'Strong Start', coach: 'Coach Rowan', week: 1, day: 1, weeks: 4, perWeek: 3 },
+  }
+  await db.query(
+    `insert into sessions (member_id, source, external_id, kind, title, started_at, minutes, details)
+     values ($1, 'tonal', 'a1', 'tonal', 'Upper Body', now(), 40, $2)`,
+    [rows[0].id, JSON.stringify(details)],
+  )
+  await db.end()
+
+  await nadia.goto('/today')
+  await nadia.getByRole('link', { name: 'Rate Upper Body' }).tap()
+  await expect(nadia.getByText('9,000 pounds lifted')).toBeVisible()
+  await expect(nadia.getByLabel('Minutes')).toHaveCount(0)
+  await nadia.screenshot({ path: 'test-results/shots/synced-390.png', fullPage: true })
+  await nadia.getByText('6', { exact: true }).tap()
+  await nadia.getByRole('button', { name: 'Save changes' }).tap()
+  await expect(nadia).toHaveURL(/\/today$/)
+  await expect(nadia.getByRole('link', { name: 'Rate Upper Body' })).toHaveCount(0)
+
+  await nadia.getByRole('link', { name: 'Choose your days for Strong Start' }).tap()
+  await expect(nadia.getByText('This program has 3 workouts a week.')).toBeVisible()
+  await expect(nadia.getByLabel('Plan name')).toHaveValue('Strong Start')
+  await nadia.screenshot({ path: 'test-results/shots/program-390.png', fullPage: true })
+  for (const day of ['Monday', 'Sunday']) await nadia.getByRole('checkbox', { name: day }).check({ force: true })
+  await nadia.getByRole('button', { name: 'Create plan' }).tap()
+  await expect(nadia).toHaveURL(/\/plan$/)
+  await expect(nadia.getByText('with Coach Rowan')).toBeVisible()
+  await expect(nadia.getByText('Found on Tonal')).toHaveCount(0)
+  await nadia.goto('/me/tonal')
+  await expect(nadia.getByRole('button', { name: 'Sync now' })).toBeVisible()
+  await expect(nadia.getByText('Last synced')).toBeVisible()
 })
 
 for (const width of [320, 390, 768, 1200, 1440]) {

@@ -8,6 +8,7 @@ import { WeekNav } from '@/components/week-nav'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, isDate, pacificDate, shortDate, weekDates, weeksBetween, weekStartOf } from '@/lib/time'
 import { getPlans, passesLeft } from '@/server/plans'
+import { getNewProgram } from '@/server/sync'
 import { requireMember } from '@/server/viewer'
 import { getOwnWeek } from '@/server/weeks'
 
@@ -22,9 +23,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const start = typeof asked === 'string' && isDate(asked) ? weekStartOf(asked) : current
   const dates = weekDates(start)
 
-  const [week, plans, ...passes] = await Promise.all([
+  const [week, plans, program, ...passes] = await Promise.all([
     getOwnWeek(member.id, start, now),
     getPlans(member.id),
+    getNewProgram(member.id, now),
     ...dates.map(d => passesLeft(member.id, d)),
   ])
   const { planned, facts } = week
@@ -123,6 +125,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </Card>
       )}
 
+      {program && (
+        <Card title="Found on Tonal">
+          <p className="mb-3">You are doing {program.name}. Choose your days to add it to the board.</p>
+          <Link href="/plan/new?from=tonal" className={primary}>Set up this plan</Link>
+        </Card>
+      )}
+
       <Card title="Your plans">
         {plans.length === 0 && <p className="text-muted">You have no plans yet.</p>}
         <ul className="divide-y divide-line">
@@ -134,6 +143,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   <b className="block">{p.name}</b>
                   <span className="text-muted">
                     {n < 1 ? `Starts ${shortDate(p.startDate)}` : n > p.weeks ? 'Finished' : `Week ${n} of ${p.weeks}`}
+                    {p.coach && `, with ${p.coach}`}
                   </span>
                 </span>
                 <ActionForm action={endPlanAction} confirm={`End ${p.name}? Sessions after this week are removed.`}>
