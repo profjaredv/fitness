@@ -1,0 +1,48 @@
+import type { BoardMember } from '@/lib/sample'
+
+const parts = [
+  { key: 'consistency', label: 'Consistency', max: 50 },
+  { key: 'effort', label: 'Effort', max: 30 },
+  { key: 'accountability', label: 'Accountability', max: 20 },
+] as const
+
+export function Breakdown({ member }: { member: BoardMember }) {
+  const { score, workouts, note } = member
+  return (
+    <div>
+      <p>{note}</p>
+      {score && (
+        <dl className="mt-4 space-y-3">
+          {parts.map(({ key, label, max }) => (
+            <div key={key}>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="font-semibold">{label}</dt>
+                <dd className="tabular-nums">
+                  <b>{score[key]}</b> <span className="text-muted">of {max}</span>
+                </dd>
+              </div>
+              <div className="mt-1 h-2 overflow-hidden rounded-[var(--round)] bg-quiet" aria-hidden="true">
+                <div className="h-full bg-ink" style={{ width: `${(score[key] / max) * 100}%` }} />
+              </div>
+            </div>
+          ))}
+        </dl>
+      )}
+      {workouts ? (
+        <ul className="mt-4 border-t border-line">
+          {workouts.map(w => (
+            <li key={w.day} className="flex flex-wrap items-baseline gap-x-3 border-b border-line py-2">
+              <span className="w-9 text-muted">{w.day}</span>
+              <span className="flex-1 font-semibold">{w.title}</span>
+              <span className="text-muted tabular-nums">
+                {w.minutes} min, effort {w.rating}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 text-muted">{member.name} keeps workout details private.</p>
+      )}
+    </div>
+  )
+}

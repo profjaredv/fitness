@@ -1,0 +1,98 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/sofia-sans/wght.css';
+@import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
+@import '@fontsource-variable/gabarito/wght.css';
+@import '@fontsource-variable/figtree/wght.css';
+
+:root {
+  color-scheme: light dark;
+
+  /* One color per person, used only for the strip and the initial. */
+  --p1: light-dark(#2459c9, #8fb1ff);
+  --p2: light-dark(#b32672, #f58cc0);
+  --p3: light-dark(#1c7a4a, #6fd39b);
+  --p4: light-dark(#b4500f, #f7a765);
+  --p5: light-dark(#6a45c2, #bba2fa);
+  --p6: light-dark(#0f7383, #5fcbdb);
+  --on-person: light-dark(#ffffff, #10141a);
+
+  --bottom-nav: calc(4.5rem + env(safe-area-inset-bottom));
+}
+
+/* Look 1: lanes on a track. Ruled lines, no cards, tall condensed numbers. */
+:root[data-look='lanes'] {
+  --ground: light-dark(#ffffff, #0d0f12);
+  --surface: light-dark(#ffffff, #0d0f12);
+  --ink: light-dark(#0b0d10, #f5f6f7);
+  --muted: light-dark(#4f565f, #aab1ba);
+  --line: light-dark(#0b0d10, #59616c);
+  --quiet: light-dark(#e9ebee, #23272e);
+  --display: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
+  --body: 'Sofia Sans Variable', system-ui, sans-serif;
+  --round: 0px;
+}
+
+/* Look 2: a wall calendar. Separate cards, dated squares, rounded numbers. */
+:root[data-look='calendar'] {
+  --ground: light-dark(#e4e6ea, #14161b);
+  --surface: light-dark(#ffffff, #21242b);
+  --ink: light-dark(#1c2027, #f3f4f6);
+  --muted: light-dark(#555c67, #b0b6c0);
+  --line: light-dark(#d3d7dd, #3a3f49);
+  --quiet: light-dark(#eff1f4, #2d313a);
+  --display: 'Gabarito Variable', system-ui, sans-serif;
+  --body: 'Figtree Variable', system-ui, sans-serif;
+  --round: 1.25rem;
+}
+
+@theme inline {
+  --breakpoint-desk: 75rem;
+  --breakpoint-wide: 87.5rem;
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-quiet: var(--quiet);
+  --color-person: var(--person);
+  --color-on-person: var(--on-person);
+  --font-display: var(--display);
+  --font-body: var(--body);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    background: var(--ground);
+  }
+  body {
+    min-height: 100dvh;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+
+/* Diagonal lines mark an excused day, so it does not rely on color. */
+@utility hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--person) 22%, transparent) 5px 7px
+  );
+}

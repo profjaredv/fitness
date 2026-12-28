@@ -1,0 +1,221 @@
+// Tables from PLAN.md section 6. Better Auth adds its own tables in Phase 2.
+// Times are stored in UTC. Week dates are Pacific calendar dates, and weeks start on Monday.
+import {
+  type AnyPgColumn,
+  boolean,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
+
+const id = () => uuid('id').primaryKey().defaultRandom()
+const utc = (name: string) => timestamp(name, { withTimezone: true })
+const createdAt = () => utc('created_at').notNull().defaultNow()
+const memberId = () =>
+  uuid('member_id')
+    .notNull()
+    .references(() => members.id, { onDelete: 'cascade' })
+
+export const activityKind = pgEnum('activity_kind', ['tonal', 'run', 'other'])
+export const planSource = pgEnum('plan_source', ['tonal', 'manual'])
+export const planStatus = pgEnum('plan_status', ['active', 'finished', 'archived'])
+export const plannedStatus = pgEnum('planned_status', ['planned', 'done', 'missed', 'moved', 'excused'])
+export const sessionSource = pgEnum('session_source', ['tonal', 'import', 'manual'])
+export const connectionStatus = pgEnum('connection_status', ['connected', 'reconnect_needed'])
+export const weekStatus = pgEnum('week_status', ['open', 'locked', 'paused', 'reopened'])
+export const jobStatus = pgEnum('job_status', ['running', 'succeeded', 'failed'])
+
+export const members = pgTable('members', {
+  id: id(),
+  // Points at the Better Auth user. The foreign key is added with that table in Phase 2.
+  userId: text('user_id').unique(),
+  displayName: text('display_name').notNull(),
+  color: text('color').notNull(),
+  isAdmin: boolean('is_admin').notNull().default(false),
+  showDetails: boolean('show_details').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+})
+
+export const tonalConnections = pgTable('tonal_connections', {
+  memberId: memberId().primaryKey(),
+  tonalUserId: text('tonal_user_id').notNull(),
+  encryptedRefreshToken: text('encrypted_refresh_token').notNull(),
+  keyVersion: integer('key_version').notNull(),
+  status: connectionStatus('status').notNull().default('connected'),
+  lastSyncedAt: utc('last_synced_at'),
+})
+
+export const plans = pgTable(
+  'plans',
+  {
+    id: id(),
+    memberId: memberId(),
+    name: text('name').notNull(),
+    kind: activityKind('kind').notNull(),
+    source: planSource('source').notNull(),
+    tonalProgramId: text('tonal_program_id'),
+    coach: text('coach'),
+    startDate: date('start_date').notNull(),
+    weeks: integer('weeks').notNull(),
+    status: planStatus('status').notNull().default('active'),
+    createdAt: createdAt(),
+  },
+  t => [index('plans_member_idx').on(t.memberId)],
+)
+
+export const planDays = pgTable(
+  'plan_days',
+  {
+    id: id(),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => plans.id, { onDelete: 'cascade' }),
+    weekNumber: integer('week_number').notNull(),
+    // 1 is Monday and 7 is Sunday.
+    weekday: smallint('weekday').notNull(),
+    title: text('title').notNull(),
+    kind: activityKind('kind').notNull(),
+    targetMinutes: integer('target_minutes'),
+    targetDistance: doublePrecision('target_distance'),
+  },
+  t => [index('plan_days_plan_week_idx').on(t.planId, t.weekNumber)],
+)
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: id(),
+    memberId: memberId(),
+    source: sessionSource('source').notNull(),
+    // Manual logs use an ID made on the phone, so a retry cannot create a second copy.
+    externalId: text('external_id').notNull(),
+    kind: activityKind('kind').notNull(),
+    title: text('title').notNull(),
+    startedAt: utc('started_at').notNull(),
+    minutes: integer('minutes').notNull(),
+    distance: doublePrecision('distance'),
+    rating: smallint('rating'),
+    details: jsonb('details'),
+    planId: uuid('plan_id').references(() => plans.id, { onDelete: 'set null' }),
+    duplicateOf: uuid('duplicate_of').references((): AnyPgColumn => sessions.id, { onDelete: 'set null' }),
+    deletedAt: utc('deleted_at'),
+    createdAt: createdAt(),
+  },
+  t => [
+    uniqueIndex('sessions_member_source_external_idx').on(t.memberId, t.source, t.externalId),
+    index('sessions_member_started_idx').on(t.memberId, t.startedAt),
+  ],
+)
+
+export const plannedSessions = pgTable(
+  'planned_sessions',
+  {
+    id: id(),
+    memberId: memberId(),
+    planId: uuid('plan_id').references(() => plans.id, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    title: text('title').notNull(),
+    kind: activityKind('kind').notNull(),
+    status: plannedStatus('status').notNull().default('planned'),
+    reason: text('reason'),
+    note: text('note'),
+    sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'set null' }),
+  },
+  t => [index('planned_sessions_member_date_idx').on(t.memberId, t.date)],
+)
+
+export const strengthScores = pgTable(
+  'strength_scores',
+  {
+    id: id(),
+    memberId: memberId(),
+    date: date('date').notNull(),
+    upper: doublePrecision('upper'),
+    lower: doublePrecision('lower'),
+    core: doublePrecision('core'),
+    overall: doublePrecision('overall'),
+  },
+  t => [uniqueIndex('strength_scores_member_date_idx').on(t.memberId, t.date)],
+)
+
+export const weekCommitments = pgTable(
+  'week_commitments',
+  {
+    id: id(),
+    memberId: memberId(),
+    weekStart: date('week_start').notNull(),
+    lockedAt: utc('locked_at'),
+    isRecovery: boolean('is_recovery').notNull().default(false),
+  },
+  t => [uniqueIndex('week_commitments_member_week_idx').on(t.memberId, t.weekStart)],
+)
+
+export const checkIns = pgTable(
+  'check_ins',
+  {
+    id: id(),
+    memberId: memberId(),
+    weekStart: date('week_start').notNull(),
+    wentWell: text('went_well'),
+    changeNextWeek: text('change_next_week'),
+    submittedAt: utc('submitted_at'),
+  },
+  t => [uniqueIndex('check_ins_member_week_idx').on(t.memberId, t.weekStart)],
+)
+
+export const weeklyScores = pgTable(
+  'weekly_scores',
+  {
+    id: id(),
+    memberId: memberId(),
+    weekStart: date('week_start').notNull(),
+    // Null when the week is paused. The parts are unrounded, and only the total is rounded.
+    consistency: doublePrecision('consistency'),
+    effort: doublePrecision('effort'),
+    accountability: doublePrecision('accountability'),
+    total: integer('total'),
+    status: weekStatus('status').notNull().default('open'),
+    rulesVersion: integer('rules_version').notNull(),
+  },
+  t => [uniqueIndex('weekly_scores_member_week_idx').on(t.memberId, t.weekStart)],
+)
+
+export const reactions = pgTable(
+  'reactions',
+  {
+    id: id(),
+    fromMemberId: uuid('from_member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    emoji: text('emoji').notNull(),
+    createdAt: createdAt(),
+  },
+  t => [uniqueIndex('reactions_from_session_emoji_idx').on(t.fromMemberId, t.sessionId, t.emoji)],
+)
+
+export const jobRuns = pgTable(
+  'job_runs',
+  {
+    id: id(),
+    job: text('job').notNull(),
+    period: text('period').notNull(),
+    status: jobStatus('status').notNull(),
+    startedAt: utc('started_at').notNull().defaultNow(),
+    finishedAt: utc('finished_at'),
+    error: text('error'),
+  },
+  t => [uniqueIndex('job_runs_job_period_idx').on(t.job, t.period)],
+)
