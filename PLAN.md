@@ -49,7 +49,7 @@ Use the current stable version of each package and the current Node LTS release.
 
 | Service | What it does |
 |---|---|
-| `web` | Runs the Next.js app. Migrations run as the pre-deploy command. |
+| `web` | Runs the Next.js app. Migrations run each time it starts, before the app opens. |
 | `jobs` | Uses the same repo. Runs `npm run jobs` on the cron schedule `0 * * * *`, then exits. |
 | `postgres` | Stores the data. Turn on backups and keep it on the private network. |
 
