@@ -1,0 +1,8 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+.tonal-probe.json
+
+node_modules/
+.DS_Store
