@@ -231,7 +231,7 @@ Each session's load is `minutes x effort rating`. A session with no rating has a
 | 5 planned, 4 done, 1 explained, load 1,000, baseline 1,200, week confirmed, check-in sent | 85 |
 | 3 planned, 3 done, load 900, baseline 600, week confirmed, check-in sent | 100 |
 | 4 planned, 1 excused for illness, 2 done, 1 explained, load 540, baseline 800, week not confirmed, check-in sent | 72 |
-| New member, 4 planned, 3 done, 2 rated, 1 explained, week confirmed, check-in sent | 78 |
+| New member, 4 planned, 3 done, 2 rated, 1 explained, week confirmed, check-in sent | 73 |
 | Recovery week, 3 planned, 3 done, load 500, baseline 800, week confirmed, check-in sent | 100 |
 | Every session excused | Paused, no score |
 

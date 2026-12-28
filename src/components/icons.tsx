@@ -1,4 +1,5 @@
-import type { DayState, Status } from '@/lib/sample'
+import type { Status } from '@/lib/scoring'
+import type { DayState } from '@/server/weeks'
 
 function Svg({ children, className = 'size-5' }: { children: React.ReactNode; className?: string }) {
   return (

@@ -1,0 +1,151 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { addPlannedAction, confirmWeekAction, copyWeekAction, endPlanAction, setRecoveryAction } from '../actions'
+import { ActionForm } from '@/components/action-form'
+import { PlannedRow } from '@/components/planned-row'
+import { Card, Field, input, kinds, Page, primary, secondary } from '@/components/ui'
+import { WeekNav } from '@/components/week-nav'
+import { WeekStrip } from '@/components/week-strip'
+import { addDays, confirmDeadline, dayName, isDate, pacificDate, shortDate, weekDates, weeksBetween, weekStartOf } from '@/lib/time'
+import { getPlans, passesLeft } from '@/server/plans'
+import { requireMember } from '@/server/viewer'
+import { getOwnWeek } from '@/server/weeks'
+
+export const metadata: Metadata = { title: 'Plan' }
+
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+  const member = await requireMember()
+  const now = new Date()
+  const today = pacificDate(now)
+  const current = weekStartOf(today)
+  const asked = (await searchParams).week
+  const start = typeof asked === 'string' && isDate(asked) ? weekStartOf(asked) : current
+  const dates = weekDates(start)
+
+  const [week, plans, ...passes] = await Promise.all([
+    getOwnWeek(member.id, start, now),
+    getPlans(member.id),
+    ...dates.map(d => passesLeft(member.id, d)),
+  ])
+  const { planned, facts } = week
+  const isNext = start === addDays(current, 7)
+  const notStarted = today < start
+
+  return (
+    <Page title="Plan">
+      <WeekNav path="/plan" week={start} current={current} />
+
+      <div style={{ '--person': `var(--${member.color})` } as React.CSSProperties}>
+        <Card>
+          <WeekStrip days={week.days} dates={dates} today={today} />
+          {planned.length === 0 && <p className="mt-4 text-muted">No sessions are planned for this week.</p>}
+          <ul className="mt-4 divide-y divide-line">
+            {dates.map((date, i) => {
+              const rows = planned.filter(p => p.date === date)
+              if (rows.length === 0) return null
+              return (
+                <li key={date} className="pt-3">
+                  <h2 className="font-display text-lg font-bold">
+                    {dayName(date)}
+                    {date === today && ' (today)'} <span className="font-body text-base font-normal text-muted">{shortDate(date)}</span>
+                  </h2>
+                  {rows.map(p => (
+                    <PlannedRow key={p.id} planned={p} today={today} isOpen={week.isOpen} passes={passes[i]!} />
+                  ))}
+                </li>
+              )
+            })}
+          </ul>
+        </Card>
+      </div>
+
+      {isNext && planned.length > 0 && (
+        <Card title={facts.confirmed ? 'Next week is confirmed' : 'Confirm next week'}>
+          {facts.confirmed ? (
+            <p>You earned the 8 points. You can still change the week until it starts.</p>
+          ) : now < confirmDeadline(start) ? (
+            <ActionForm action={confirmWeekAction}>
+              <input type="hidden" name="week" value={start} />
+              <p className="mb-3">Confirm by Sunday at 9 p.m. to earn 8 points.</p>
+              <button className={primary}>Confirm next week</button>
+            </ActionForm>
+          ) : (
+            <p>The deadline was Sunday at 9 p.m.</p>
+          )}
+        </Card>
+      )}
+
+      {notStarted && (
+        <Card title="Change this week">
+          <details>
+            <summary className="flex min-h-12 cursor-pointer items-center font-semibold underline">Add a session</summary>
+            <ActionForm action={addPlannedAction} className="space-y-3 pt-2 pb-4">
+              <Field label="Name">
+                <input className={input} name="title" required maxLength={60} />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Type">
+                  <select className={input} name="kind" defaultValue={plans[0]?.kind ?? 'run'}>
+                    {kinds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </Field>
+                <Field label="Day">
+                  <select className={input} name="date">
+                    {dates.map(d => <option key={d} value={d}>{dayName(d)}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <Field label="Minutes, optional">
+                <input className={input} name="minutes" type="number" inputMode="numeric" min={1} max={600} />
+              </Field>
+              <button className={secondary}>Add session</button>
+            </ActionForm>
+          </details>
+          <ActionForm
+            action={copyWeekAction}
+            confirm={planned.length > 0 ? 'Replace the sessions in this week with a copy of the week before?' : undefined}
+          >
+            <input type="hidden" name="week" value={addDays(start, -7)} />
+            <button className="min-h-12 font-semibold underline">Copy the week before</button>
+          </ActionForm>
+          <ActionForm action={setRecoveryAction}>
+            <input type="hidden" name="week" value={start} />
+            <input type="hidden" name="on" value={facts.isRecovery ? 'no' : 'yes'} />
+            <button className="min-h-12 text-left font-semibold underline">
+              {facts.isRecovery ? 'Stop using this as a recovery week' : 'Make this a recovery week'}
+            </button>
+            <p className="text-muted">
+              {facts.isRecovery
+                ? 'This is a recovery week, so it takes 40% less effort to earn the effort points.'
+                : 'It takes 40% less effort to earn the effort points. You can use one in any 4 weeks.'}
+            </p>
+          </ActionForm>
+        </Card>
+      )}
+
+      <Card title="Your plans">
+        {plans.length === 0 && <p className="text-muted">You have no plans yet.</p>}
+        <ul className="divide-y divide-line">
+          {plans.map(p => {
+            const n = weeksBetween(p.startDate, current) + 1
+            return (
+              <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="min-w-0 break-words">
+                  <b className="block">{p.name}</b>
+                  <span className="text-muted">
+                    {n < 1 ? `Starts ${shortDate(p.startDate)}` : n > p.weeks ? 'Finished' : `Week ${n} of ${p.weeks}`}
+                  </span>
+                </span>
+                <ActionForm action={endPlanAction} confirm={`End ${p.name}? Sessions after this week are removed.`}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <button className={secondary} aria-label={`End ${p.name}`}>End</button>
+                </ActionForm>
+              </li>
+            )
+          })}
+        </ul>
+        <Link href="/plan/new" className={`${secondary} mt-3 w-full`}>New plan</Link>
+      </Card>
+    </Page>
+  )
+}

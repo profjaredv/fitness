@@ -1,4 +1,4 @@
-// Tables from PLAN.md section 6. Better Auth adds its own tables in Phase 2.
+// Tables from PLAN.md section 6. Better Auth's tables are in auth-schema.ts.
 // Times are stored in UTC. Week dates are Pacific calendar dates, and weeks start on Monday.
 import {
   type AnyPgColumn,
@@ -16,6 +16,9 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { authUser } from './auth-schema.ts'
+
+export * from './auth-schema.ts'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
 const utc = (name: string) => timestamp(name, { withTimezone: true })
@@ -36,8 +39,10 @@ export const jobStatus = pgEnum('job_status', ['running', 'succeeded', 'failed']
 
 export const members = pgTable('members', {
   id: id(),
-  // Points at the Better Auth user. The foreign key is added with that table in Phase 2.
-  userId: text('user_id').unique(),
+  // Null after a member is removed. Their training history stays, and they can no longer sign in.
+  userId: text('user_id')
+    .unique()
+    .references(() => authUser.id, { onDelete: 'set null' }),
   displayName: text('display_name').notNull(),
   color: text('color').notNull(),
   isAdmin: boolean('is_admin').notNull().default(false),
@@ -80,7 +85,8 @@ export const planDays = pgTable(
     planId: uuid('plan_id')
       .notNull()
       .references(() => plans.id, { onDelete: 'cascade' }),
-    weekNumber: integer('week_number').notNull(),
+    // 0 is the typical week. Single weeks are edited in planned_sessions, which holds the real dates.
+    weekNumber: integer('week_number').notNull().default(0),
     // 1 is Monday and 7 is Sunday.
     weekday: smallint('weekday').notNull(),
     title: text('title').notNull(),
@@ -126,6 +132,7 @@ export const plannedSessions = pgTable(
     date: date('date').notNull(),
     title: text('title').notNull(),
     kind: activityKind('kind').notNull(),
+    targetMinutes: integer('target_minutes'),
     status: plannedStatus('status').notNull().default('planned'),
     reason: text('reason'),
     note: text('note'),
@@ -185,7 +192,13 @@ export const weeklyScores = pgTable(
     accountability: doublePrecision('accountability'),
     total: integer('total'),
     status: weekStatus('status').notNull().default('open'),
+    // Saved when the week locks, because later weeks use the load as their baseline.
+    planned: integer('planned').notNull(),
+    done: integer('done').notNull(),
+    load: integer('load').notNull(),
     rulesVersion: integer('rules_version').notNull(),
+    // Stays set after the week is closed again, so that the board can show it was reopened.
+    reopenedAt: utc('reopened_at'),
   },
   t => [uniqueIndex('weekly_scores_member_week_idx').on(t.memberId, t.weekStart)],
 )

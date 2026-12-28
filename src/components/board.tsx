@@ -1,16 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { activity, members, type BoardMember } from '@/lib/sample'
+import type { Activity, BoardMember } from '@/server/weeks'
 import { Breakdown } from './breakdown'
 import { StatusLabel } from './icons'
 import { StripKey, WeekStrip } from './week-strip'
 
-type CardProps = { member: BoardMember; open: boolean; onSelect: () => void }
+type Week = { dates: string[]; today: string }
+type CardProps = { member: BoardMember; week: Week; open: boolean; onSelect: () => void }
 
-const personStyle = (m: BoardMember) => ({ '--person': `var(--p${m.color})` }) as React.CSSProperties
+const personStyle = (m: BoardMember) => ({ '--person': `var(--${m.color})` }) as React.CSSProperties
 
-export function Board() {
+export function Board({ members, activity, week }: { members: BoardMember[]; activity: Activity; week: Week }) {
   const [selected, setSelected] = useState<string | null>(null)
   const shown = members.find(m => m.id === selected) ?? members[0]!
 
@@ -25,7 +26,7 @@ export function Board() {
       <div>
         <ol className="grid items-start gap-3 md:grid-cols-2 desk:grid-cols-1 wide:gap-4">
           {members.map(m => (
-            <MemberCard key={m.id} member={m} open={selected === m.id} onSelect={() => select(m.id)} />
+            <MemberCard key={m.id} member={m} week={week} open={selected === m.id} onSelect={() => select(m.id)} />
           ))}
         </ol>
         <div className="mt-5">
@@ -39,40 +40,41 @@ export function Board() {
       >
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <h2 className="font-display text-3xl leading-none font-extrabold">{shown.name}</h2>
-          <StatusLabel status={shown.status} />
+          {shown.status && <StatusLabel status={shown.status} />}
         </div>
         <Breakdown member={shown} />
-        <FamilyActivity className="mt-8 wide:hidden" />
+        <FamilyActivity activity={activity} className="mt-8 wide:hidden" />
       </aside>
 
       <aside
         aria-label="Family activity"
         className="sticky top-8 hidden wide:block pt-5"
       >
-        <FamilyActivity />
+        <FamilyActivity activity={activity} />
       </aside>
     </div>
   )
 }
 
-function FamilyActivity({ className = '' }: { className?: string }) {
+export function FamilyActivity({ activity, className = '' }: { activity: Activity; className?: string }) {
   return (
     <section className={className}>
       <h2 className="font-display text-2xl leading-none font-extrabold">Family activity</h2>
       <ul className="mt-3 space-y-3">
-        {activity.map((a, i) => (
-          <li key={i}>
-            <b>{members.find(m => m.id === a.member)?.name}</b> {a.text}
+        {activity.map(a => (
+          <li key={a.id}>
+            <b>{a.name}</b> {a.text}
             <span className="block text-sm text-muted">{a.when}</span>
           </li>
         ))}
+        {activity.length === 0 && <li className="text-muted">Nobody has logged a workout in the last 7 days.</li>}
       </ul>
     </section>
   )
 }
 
 /** The button's hit area covers the whole summary, and its name stays short for screen readers. */
-function NameButton({ member, open, onSelect, className }: CardProps & { className: string }) {
+function NameButton({ member, open, onSelect, className }: Omit<CardProps, 'week'> & { className: string }) {
   return (
     <h2 className={`font-display leading-none font-extrabold ${className}`}>
       <button
@@ -103,7 +105,10 @@ function PlanLabel({ member }: { member: BoardMember }) {
   )
 }
 
-const count = (m: BoardMember) => (m.status === 'Paused' ? 'All excused' : `${m.done} of ${m.planned} done`)
+const count = (m: BoardMember) => {
+  if (m.status === 'Paused') return 'All excused'
+  return m.planned === 0 ? 'Nothing planned' : `${m.done} of ${m.planned} done`
+}
 
 function Score({ member, className }: { member: BoardMember; className: string }) {
   return (
@@ -124,7 +129,7 @@ function Score({ member, className }: { member: BoardMember; className: string }
 }
 
 function MemberCard(props: CardProps) {
-  const { member, open } = props
+  const { member, open, week } = props
   return (
     <li
       style={personStyle(member)}
@@ -140,14 +145,19 @@ function MemberCard(props: CardProps) {
           </span>
           <div className="min-w-0 flex-1">
             <NameButton {...props} className="text-2xl" />
-            <p className="text-muted">{member.rank ? `Rank ${member.rank}` : 'Not ranked'}</p>
+            <p className="text-muted">
+              {member.rank ? `Rank ${member.rank}` : 'Not ranked'}
+              {member.reopened && ', reopened by the admin'}
+            </p>
           </div>
-          <span className="rounded-full bg-quiet px-3 py-1.5 text-sm">
-            <StatusLabel status={member.status} />
-          </span>
+          {member.status && (
+            <span className="rounded-full bg-quiet px-3 py-1.5 text-sm">
+              <StatusLabel status={member.status} />
+            </span>
+          )}
         </div>
         <div className="mt-4">
-          <WeekStrip days={member.days} />
+          <WeekStrip days={member.days} dates={week.dates} today={week.today} />
         </div>
         <div className="mt-4 flex items-end justify-between gap-4">
           <div className="min-w-0">

@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import * as schema from './schema'
+import * as schema from './schema.ts'
 
 let pool: pg.Pool | undefined
 
@@ -16,4 +16,14 @@ export function getDb() {
     pool.on('error', () => console.error('An idle database connection was lost'))
   }
   return drizzle(pool, { schema })
+}
+
+export type Db = ReturnType<typeof getDb>
+/** A transaction, or the database itself. */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/** Closes the pool so that a script can exit. */
+export async function closeDb() {
+  await pool?.end()
+  pool = undefined
 }

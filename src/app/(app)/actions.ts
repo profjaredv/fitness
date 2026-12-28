@@ -1,0 +1,247 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
+import { redirect, unstable_rethrow } from 'next/navigation'
+import { z } from 'zod'
+import { isDate, pacificInstant } from '@/lib/time'
+import { getAuth } from '@/server/auth'
+import { checkInInput, sendCheckIn } from '@/server/check-ins'
+import { UserError } from '@/server/guard'
+import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
+import * as plans from '@/server/plans'
+import { requireAdmin, requireMember } from '@/server/viewer'
+import { closeReopenedWeek, reopenWeek } from '@/server/weeks'
+import { deleteWorkout, logWorkout, setMatch, updateWorkout, workoutInput } from '@/server/workouts'
+
+export type ActionResult = { error: string } | null
+
+/** Turns expected problems into a message for the form. Logs only the kind of any other error. */
+async function run(change: () => Promise<unknown>): Promise<ActionResult> {
+  try {
+    await change()
+  } catch (error) {
+    unstable_rethrow(error)
+    if (error instanceof UserError) return { error: error.message }
+    if (error instanceof z.ZodError) return { error: error.issues[0]?.message ?? 'Check the form and try again.' }
+    console.error(`An action failed: ${error instanceof Error ? error.name : 'unknown'}`)
+    return { error: 'That did not save. Try again.' }
+  }
+  revalidatePath('/', 'layout')
+  return null
+}
+
+const text = (form: FormData, name: string) => String(form.get(name) ?? '')
+const id = (form: FormData, name = 'id') => z.uuid('That item was not found.').parse(form.get(name))
+const optionalId = (form: FormData, name: string) => (text(form, name) ? id(form, name) : null)
+const number = (form: FormData, name: string) => (text(form, name).trim() ? Number(text(form, name)) : null)
+const date = (form: FormData, name: string) => plans.dateField.parse(form.get(name))
+
+// Plans
+
+export async function createPlanAction(form: FormData) {
+  const member = await requireMember()
+  const result = await run(async () => {
+    const days = form
+      .getAll('weekday')
+      .map(Number)
+      .map(weekday => ({
+        weekday,
+        title: text(form, `title-${weekday}`) || text(form, 'name'),
+        minutes: number(form, `minutes-${weekday}`),
+      }))
+    const input = plans.planInput.parse({
+      name: text(form, 'name'),
+      kind: text(form, 'kind'),
+      startDate: text(form, 'startDate'),
+      weeks: number(form, 'weeks'),
+      days,
+    })
+    await plans.createPlan(member.id, input, new Date())
+  })
+  if (result) return result
+  redirect('/plan')
+}
+
+export async function endPlanAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.endPlan(member.id, id(form), new Date()))
+}
+
+const plannedFields = (form: FormData) => ({
+  title: text(form, 'title'),
+  date: text(form, 'date'),
+  minutes: number(form, 'minutes'),
+})
+
+export async function addPlannedAction(form: FormData) {
+  const member = await requireMember()
+  return run(() =>
+    plans.addPlanned(member.id, plans.plannedInput.parse({ ...plannedFields(form), kind: text(form, 'kind') }), new Date()),
+  )
+}
+
+export async function editPlannedAction(form: FormData) {
+  const member = await requireMember()
+  return run(() =>
+    plans.editPlanned(member.id, id(form), plans.plannedInput.omit({ kind: true }).parse(plannedFields(form)), new Date()),
+  )
+}
+
+export async function removePlannedAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.removePlanned(member.id, id(form), new Date()))
+}
+
+export async function copyWeekAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.copyWeek(member.id, date(form, 'week'), new Date()))
+}
+
+export async function movePlannedAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.movePlanned(member.id, id(form), date(form, 'date'), new Date()))
+}
+
+export async function excusePlannedAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.excusePlanned(member.id, id(form), plans.reasonField.parse(form.get('reason')), new Date()))
+}
+
+export async function explainPlannedAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.explainPlanned(member.id, id(form), plans.noteField.parse(form.get('note')), new Date()))
+}
+
+export async function undoPlannedAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.undoPlanned(member.id, id(form), new Date()))
+}
+
+export async function confirmWeekAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.confirmWeek(member.id, date(form, 'week'), new Date()))
+}
+
+export async function setRecoveryAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.setRecovery(member.id, date(form, 'week'), form.get('on') === 'yes', new Date()))
+}
+
+// Workouts
+
+const workoutFields = (form: FormData) =>
+  workoutInput.parse({
+    kind: text(form, 'kind'),
+    title: text(form, 'title'),
+    minutes: number(form, 'minutes') ?? undefined,
+    rating: number(form, 'rating') ?? undefined,
+    distance: number(form, 'distance'),
+    note: text(form, 'note'),
+  })
+
+function startTime(value: string) {
+  if (!value) return null
+  const [day = '', time = ''] = value.split('T')
+  if (!isDate(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new UserError('Check the start time.')
+  return pacificInstant(day, time)
+}
+
+export async function logWorkoutAction(form: FormData) {
+  const member = await requireMember()
+  let saved = ''
+  const result = await run(async () => {
+    saved = await logWorkout(
+      member.id,
+      {
+        ...workoutFields(form),
+        logId: id(form, 'logId'),
+        startedAt: startTime(text(form, 'startedAt')),
+        plannedId: optionalId(form, 'plannedId'),
+      },
+      new Date(),
+    )
+  })
+  if (result) return result
+  redirect(`/today?logged=${saved}`)
+}
+
+export async function updateWorkoutAction(form: FormData) {
+  const member = await requireMember()
+  const result = await run(() => updateWorkout(member.id, id(form), workoutFields(form), new Date()))
+  if (result) return result
+  redirect('/today')
+}
+
+export async function setMatchAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => setMatch(member.id, id(form), optionalId(form, 'plannedId'), new Date()))
+}
+
+export async function deleteWorkoutAction(form: FormData) {
+  const member = await requireMember()
+  const result = await run(() => deleteWorkout(member.id, id(form), new Date()))
+  if (result) return result
+  redirect('/today')
+}
+
+export async function sendCheckInAction(form: FormData) {
+  const member = await requireMember()
+  const result = await run(() =>
+    sendCheckIn(
+      member.id,
+      date(form, 'week'),
+      checkInInput.parse({ wentWell: text(form, 'wentWell'), changeNextWeek: text(form, 'changeNextWeek') }),
+      new Date(),
+    ),
+  )
+  if (result) return result
+  redirect('/today')
+}
+
+// Me
+
+export async function updateProfileAction(form: FormData) {
+  const member = await requireMember()
+  return run(() =>
+    updateProfile(
+      member.id,
+      profileInput.parse({ name: text(form, 'name'), showDetails: form.get('showDetails') === 'on' }),
+    ),
+  )
+}
+
+export async function signOutAction() {
+  await getAuth().api.signOut({ headers: await headers() })
+  redirect('/sign-in')
+}
+
+export async function signOutEverywhereAction() {
+  await requireMember()
+  const requestHeaders = await headers()
+  await getAuth().api.revokeSessions({ headers: requestHeaders })
+  await getAuth().api.signOut({ headers: requestHeaders })
+  redirect('/sign-in')
+}
+
+// Admin
+
+export async function addMemberAction(form: FormData) {
+  await requireAdmin()
+  return run(() => addMember(memberInput.parse({ name: text(form, 'name'), email: text(form, 'email') })))
+}
+
+export async function removeMemberAction(form: FormData) {
+  const admin = await requireAdmin()
+  return run(() => removeMember(admin.id, id(form)))
+}
+
+export async function reopenWeekAction(form: FormData) {
+  await requireAdmin()
+  return run(() => reopenWeek(id(form), date(form, 'week'), new Date()))
+}
+
+export async function closeWeekAction(form: FormData) {
+  await requireAdmin()
+  return run(() => closeReopenedWeek(id(form), date(form, 'week'), new Date()))
+}

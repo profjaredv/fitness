@@ -1,0 +1,228 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+
+const outbox = () =>
+  existsSync('.outbox.e2e.jsonl')
+    ? readFileSync('.outbox.e2e.jsonl', 'utf8').trim().split('\n').map(l => JSON.parse(l) as { to: string; text: string })
+    : []
+const lastCode = (email: string) => outbox().filter(m => m.to === email).at(-1)?.text.match(/\d{6}/)?.[0]
+
+async function askForCode(page: Page, email: string) {
+  await page.goto('/sign-in')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByRole('button', { name: 'Email me a code' }).click()
+  await expect(page.getByText('a 6-digit code is on its way')).toBeVisible()
+}
+
+async function signIn(page: Page, email: string) {
+  await askForCode(page, email)
+  await expect.poll(() => lastCode(email)).toBeTruthy()
+  await page.getByLabel('Code').fill(lastCode(email)!)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
+}
+
+test.describe.configure({ mode: 'serial' })
+
+let adminContext: BrowserContext
+let nadiaContext: BrowserContext
+let admin: Page
+let nadia: Page
+
+test.beforeAll(async ({ browser }) => {
+  adminContext = await browser.newContext(phone)
+  nadiaContext = await browser.newContext(phone)
+  admin = await adminContext.newPage()
+  nadia = await nadiaContext.newPage()
+})
+test.afterAll(async () => {
+  await adminContext?.close()
+  await nadiaContext?.close()
+})
+
+test('every screen sends a signed-out visitor to sign in', async ({ page, request }) => {
+  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x']) {
+    await page.goto(path)
+    await expect(page, path).toHaveURL(/\/sign-in$/)
+  }
+  expect(await (await request.get('/api/auth/get-session')).json()).toBeNull()
+})
+
+test('an address that is not invited looks the same and gets no email', async ({ page, request }) => {
+  await askForCode(page, 'stranger@example.com')
+  await page.getByLabel('Code').fill('123456')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByText('That code did not work')).toBeVisible()
+
+  const send = (email: string) =>
+    request.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } })
+  const [known, unknown] = [await send('admin@example.com'), await send('stranger@example.com')]
+  expect([unknown.status(), await unknown.text()]).toEqual([known.status(), await known.text()])
+  const guess = (email: string) => request.post('/api/auth/sign-in/email-otp', { data: { email, otp: '000000' } })
+  const [bad, stranger] = [await guess('admin@example.com'), await guess('stranger@example.com')]
+  expect([stranger.status(), await stranger.text()]).toEqual([bad.status(), await bad.text()])
+  expect(outbox().filter(m => m.to === 'stranger@example.com')).toHaveLength(0)
+})
+
+test('a code stops working after 3 wrong tries', async ({ request }) => {
+  await request.post('/api/auth/email-otp/send-verification-otp', { data: { email: 'admin@example.com', type: 'sign-in' } })
+  await expect.poll(() => lastCode('admin@example.com')).toBeTruthy()
+  const code = lastCode('admin@example.com')!
+  const wrong = code === '000000' ? '111111' : '000000'
+  const enter = (otp: string) => request.post('/api/auth/sign-in/email-otp', { data: { email: 'admin@example.com', otp } })
+  for (let i = 0; i < 3; i++) expect((await enter(wrong)).ok()).toBe(false)
+  expect((await enter(code)).ok()).toBe(false)
+})
+
+test('the admin signs in and adds a person', async () => {
+  await signIn(admin, 'admin@example.com')
+  const cookie = (await adminContext.cookies()).find(c => c.name.includes('session_token'))!
+  expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' })
+  expect(cookie.expires - Date.now() / 1000).toBeGreaterThan(89 * 86400)
+
+  await admin.goto('/me')
+  await admin.getByRole('link', { name: 'Manage the family' }).click()
+  await expect(admin.getByRole('heading', { level: 1, name: 'Family' })).toBeVisible()
+  await admin.getByLabel('Name', { exact: true }).fill('Nadia')
+  await admin.getByLabel('Email address').fill('Nadia@Example.com')
+  await admin.getByRole('button', { name: 'Add person' }).click()
+  await expect(admin.getByRole('heading', { name: 'Nadia' })).toBeVisible()
+})
+
+test('a member signs in, makes a plan, and cannot open the admin screen', async () => {
+  await signIn(nadia, 'nadia@example.com')
+  expect((await nadia.goto('/family'))!.status()).toBe(404)
+
+  await nadia.goto('/today')
+  await nadia.getByRole('link', { name: 'Make a plan' }).click()
+  await nadia.getByLabel('Plan name').fill('Half Marathon')
+  for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+    await nadia.getByRole('checkbox', { name: day }).check({ force: true })
+  }
+  await nadia.getByRole('textbox', { name: 'Monday' }).fill('Hill repeats')
+  await nadia.getByRole('button', { name: 'Create plan' }).click()
+  await expect(nadia).toHaveURL(/\/plan$/)
+  await expect(nadia.getByText('(today)')).toBeVisible()
+})
+
+test('logging takes 4 taps or fewer and counts toward the plan', async () => {
+  await nadia.goto('/today')
+  await nadia.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Log' }).tap()
+  await nadia.getByText('Run', { exact: true }).tap()
+  await nadia.getByText('6', { exact: true }).tap()
+  await nadia.getByRole('button', { name: 'Save workout' }).tap()
+  await expect(nadia.getByRole('status')).toContainText('It counts toward')
+
+  // The next log starts from the last one, so the type is already chosen.
+  await nadia.goto('/log')
+  await expect(nadia.getByRole('radio', { name: 'Run' })).toBeChecked()
+})
+
+test('the board ranks people and hides private details', async () => {
+  await nadia.goto('/board')
+  await nadia.getByRole('button', { name: /^Nadia/ }).tap()
+  await expect(nadia.getByText('30 min, effort 6').filter({ visible: true })).toBeVisible()
+
+  await admin.goto('/board')
+  await admin.getByRole('button', { name: /^Nadia/ }).tap()
+  await expect(admin.getByText('Nadia keeps workout details private.').filter({ visible: true })).toBeVisible()
+  expect(await admin.content()).not.toContain('30 min')
+  await expect(admin.getByText('Not ranked')).toBeVisible()
+})
+
+test('a form keeps what was typed when it cannot save', async () => {
+  await nadia.goto('/log')
+  await nadia.getByText('Name, distance, and more').tap()
+  await nadia.getByLabel('Name', { exact: true }).fill('Track night')
+  await nadia.getByText('7', { exact: true }).tap()
+  await nadiaContext.setOffline(true)
+  await nadia.getByRole('button', { name: 'Save workout' }).tap()
+  await expect(nadia.getByText('Check your connection')).toBeVisible()
+  await nadiaContext.setOffline(false)
+  await expect(nadia.getByLabel('Name', { exact: true })).toHaveValue('Track night')
+  await nadia.getByRole('button', { name: 'Save workout' }).tap()
+  await expect(nadia.getByRole('status')).toContainText('Saved: Track night')
+})
+
+test('next week can be planned, and a workout can be changed and deleted', async () => {
+  await nadia.goto('/plan')
+  await nadia.getByRole('link', { name: 'Week after' }).tap()
+  await nadia.getByText('Hill repeats').first().tap()
+  await nadia.getByLabel('Name', { exact: true }).first().fill('Easy jog')
+  await nadia.getByRole('button', { name: 'Save changes' }).first().tap()
+  await expect(nadia.getByText('Easy jog').first()).toBeVisible()
+  await nadia.getByRole('button', { name: 'Make this a recovery week' }).tap()
+  await expect(nadia.getByRole('button', { name: 'Stop using this as a recovery week' })).toBeVisible()
+
+  await nadia.goto('/me')
+  await nadia.getByRole('link', { name: /Track night/ }).tap()
+  await nadia.getByLabel('Planned session').selectOption('')
+  await nadia.getByRole('button', { name: 'Change', exact: true }).tap()
+  await expect(nadia.getByRole('status')).toHaveText('Saved.')
+  await nadia.reload()
+  await expect(nadia.getByLabel('Planned session')).toHaveValue('')
+  nadia.once('dialog', d => d.accept())
+  await nadia.getByRole('button', { name: 'Delete workout' }).tap()
+  await expect(nadia).toHaveURL(/\/today$/)
+})
+
+for (const width of [320, 390, 768, 1200, 1440]) {
+  test(`every screen fits at ${width} px in light and dark`, async () => {
+    const page = await nadiaContext.newPage()
+    await page.setViewportSize({ width, height: 844 })
+    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/check-in']) {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+        await page.goto(path)
+        await page.screenshot({ path: `test-results/shots/${path.slice(1).replace('/', '-')}-${width}-${colorScheme}.png`, fullPage: true })
+        const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        expect(extra, path).toBeLessThanOrEqual(0)
+      }
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll('main button, main select, main input:not(.sr-only), main textarea, nav a')]
+          .filter(e => e.checkVisibility())
+          .filter(e => (e.closest('label') ?? e).getBoundingClientRect().height < 47.5)
+          .filter(e => !e.matches('h2 button')) // The board's card button covers the whole card.
+          .map(e => e.outerHTML.slice(0, 80)),
+      )
+      expect(small, path).toEqual([])
+    }
+    await page.close()
+  })
+}
+
+test('removing a person signs them out right away', async () => {
+  await admin.goto('/family')
+  admin.once('dialog', d => d.accept())
+  await admin.getByRole('button', { name: 'Remove Nadia' }).tap()
+  await expect(admin.getByRole('heading', { name: 'Nadia' })).toBeHidden()
+  await nadia.goto('/today')
+  await expect(nadia).toHaveURL(/\/sign-in$/)
+})
+
+test('signing out everywhere ends other devices too', async ({ browser }) => {
+  const other = await browser.newContext(phone)
+  const tablet = await other.newPage()
+  await signIn(tablet, 'admin@example.com')
+  await admin.goto('/me')
+  await admin.getByRole('button', { name: 'Sign out of all devices' }).tap()
+  await expect(admin).toHaveURL(/\/sign-in$/)
+  await tablet.goto('/today')
+  await expect(tablet).toHaveURL(/\/sign-in$/)
+  await other.close()
+})
+
+test('asking for too many codes is refused', async ({ request }) => {
+  const statuses = []
+  for (let i = 0; i < 13; i++) {
+    const res = await request.post('/api/auth/email-otp/send-verification-otp', {
+      data: { email: 'stranger@example.com', type: 'sign-in' },
+      headers: { 'x-real-ip': '203.0.113.9' },
+    })
+    statuses.push(res.status())
+  }
+  expect(statuses.slice(0, 12).every(s => s === 200)).toBe(true)
+  expect(statuses[12]).toBe(429)
+})

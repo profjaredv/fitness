@@ -1,0 +1,147 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import type { ActionResult } from '@/app/(app)/actions'
+import { ActionForm } from './action-form'
+import { chip, Field, input, kinds, primary } from './ui'
+
+type Kind = 'tonal' | 'run' | 'other'
+export type WorkoutDefaults = {
+  kind: Kind
+  minutes: number
+  rating: number | null
+  title: string
+  distance: number | null
+  note: string
+}
+
+const effort: Record<number, string> = {
+  1: 'Very easy', 2: 'Easy', 3: 'Easy to moderate', 4: 'Moderate', 5: 'Moderate to hard',
+  6: 'Hard', 7: 'Hard to very hard', 8: 'Very hard', 9: 'Nearly all out', 10: 'All out',
+}
+
+export function WorkoutForm({
+  action, defaults, id, plannedId, latestStart,
+}: {
+  action: (form: FormData) => Promise<ActionResult>
+  defaults: WorkoutDefaults
+  /** Set when changing a saved workout. */
+  id?: string
+  plannedId?: string
+  /** Set for a new log, to offer a different start time. */
+  latestStart?: string
+}) {
+  const [minutes, setMinutes] = useState(String(defaults.minutes))
+  const [rating, setRating] = useState(defaults.rating)
+  // One ID per log, made on this device, so that sending it again cannot save it twice.
+  const logId = useRef<string>(null)
+  const step = (by: number) => setMinutes(m => String(Math.min(600, Math.max(5, (Number(m) || 0) + by))))
+
+  return (
+    <ActionForm
+      action={action}
+      className="space-y-5"
+      prepare={form => {
+        if (!id) form.set('logId', (logId.current ??= crypto.randomUUID()))
+      }}
+    >
+      {id && <input type="hidden" name="id" value={id} />}
+      {plannedId && <input type="hidden" name="plannedId" value={plannedId} />}
+
+      <fieldset>
+        <legend className="mb-1 font-semibold">Type</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {kinds.map(([value, label]) => (
+            <label key={value} className={`${chip} min-h-14 text-lg`}>
+              <input type="radio" name="kind" value={value} defaultChecked={defaults.kind === value} className="sr-only" />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div>
+        <label htmlFor="minutes" className="mb-1 block font-semibold">
+          Minutes
+        </label>
+        <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] gap-2">
+          <button type="button" className={`${chip} text-2xl`} onClick={() => step(-5)} aria-label="5 minutes less">
+            −
+          </button>
+          <input
+            id="minutes"
+            name="minutes"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={600}
+            required
+            value={minutes}
+            onChange={e => setMinutes(e.target.value)}
+            className={`${input} text-center font-display text-3xl! font-bold`}
+          />
+          <button type="button" className={`${chip} text-2xl`} onClick={() => step(5)} aria-label="5 minutes more">
+            +
+          </button>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend className="mb-1 font-semibold">
+          Effort: <span className="font-normal">{rating ? `${rating}, ${effort[rating]!.toLowerCase()}` : 'choose 1 to 10'}</span>
+        </legend>
+        <div className="grid grid-cols-5 gap-2">
+          {Object.entries(effort).map(([n, label]) => (
+            <label key={n} className={`${chip} text-lg`}>
+              <input
+                type="radio"
+                name="rating"
+                value={n}
+                required
+                checked={rating === Number(n)}
+                onChange={() => setRating(Number(n))}
+                className="sr-only"
+                aria-label={`${n}, ${label}`}
+              />
+              {n}
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 text-muted">2 easy, 4 moderate, 6 hard, 8 very hard, 10 all out</p>
+      </fieldset>
+
+      <button className={primary}>{id ? 'Save changes' : 'Save workout'}</button>
+
+      <details open={Boolean(id)}>
+        <summary className="flex min-h-12 cursor-pointer items-center font-semibold underline">
+          Name, distance, and more
+        </summary>
+        <div className="space-y-4 pt-2">
+          <Field label="Name">
+            <input className={input} name="title" maxLength={60} defaultValue={defaults.title} />
+          </Field>
+          <Field label="Distance in miles">
+            <input
+              className={input}
+              name="distance"
+              type="number"
+              inputMode="decimal"
+              step="any"
+              min={0}
+              defaultValue={defaults.distance ?? ''}
+            />
+          </Field>
+          {latestStart && (
+            <Field label="Start time, Pacific">
+              <input className={input} name="startedAt" type="datetime-local" max={latestStart} />
+              <span className="mt-1 block text-muted">Leave this empty if you just finished.</span>
+            </Field>
+          )}
+          <Field label="Note">
+            <textarea className={`${input} py-2`} name="note" rows={2} maxLength={500} defaultValue={defaults.note} />
+          </Field>
+        </div>
+      </details>
+    </ActionForm>
+  )
+}

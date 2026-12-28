@@ -25,7 +25,7 @@ export function Nav() {
       </p>
       <ul className="mx-auto grid h-18 max-w-xl grid-cols-5 desk:flex desk:h-auto desk:flex-col desk:gap-1">
         {items.map(({ name, href }) => {
-          const current = path === href
+          const current = path === href || path.startsWith(`${href}/`)
           const isLog = name === 'Log'
           return (
             <li key={name} className="relative">

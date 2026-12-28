@@ -1,18 +1,28 @@
 import { defineConfig } from '@playwright/test'
 
+const url = 'http://localhost:3100'
+
 export default defineConfig({
   testDir: 'tests/e2e',
-  fullyParallel: true,
-  timeout: 15_000,
+  // The tests share one database and follow one family through setup.
+  workers: 1,
+  timeout: 20_000,
+  globalSetup: './tests/e2e/setup.ts',
   use: {
-    baseURL: 'http://localhost:3100',
+    baseURL: url,
+    timezoneId: 'America/Los_Angeles',
     // Set PLAYWRIGHT_CHROMIUM to use a browser that is already installed.
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined },
   },
   webServer: {
     command: 'npm run build && npm run start -- -p 3100',
-    url: 'http://localhost:3100/board',
-    reuseExistingServer: !process.env.CI,
+    url: `${url}/sign-in`,
     timeout: 120_000,
+    env: {
+      DATABASE_URL: process.env.DATABASE_URL ?? '',
+      BETTER_AUTH_URL: url,
+      BETTER_AUTH_SECRET: 'only-for-tests-only-for-tests-only-for-tests',
+      EMAIL_OUTBOX_FILE: '.outbox.e2e.jsonl',
+    },
   },
 })

@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import { Nav } from '@/components/nav'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -14,21 +13,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="desk:flex">
-        <a
-          href="#main"
-          className="sr-only z-50 bg-ink p-4 text-ground focus:not-sr-only focus:fixed focus:left-2 focus:top-2"
-        >
-          Skip to content
-        </a>
-        <Nav />
-        <main
-          id="main"
-          className="min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(var(--bottom-nav)+2.5rem)] pl-[env(safe-area-inset-left)] desk:pb-12"
-        >
-          {children}
-        </main>
-      </body>
+      <body>{children}</body>
     </html>
   )
 }

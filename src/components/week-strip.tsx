@@ -1,4 +1,4 @@
-import { week, type DayState } from '@/lib/sample'
+import type { DayState } from '@/server/weeks'
 import { DayMark } from './icons'
 
 const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -13,30 +13,30 @@ const fill: Record<DayState, string> = {
 }
 
 /** The signature element: Monday to Sunday, the same on every screen. */
-export function WeekStrip({ days }: { days: DayState[] }) {
+export function WeekStrip({ days, dates, today }: { days: DayState[]; dates: string[]; today: string }) {
   const label = days
-    .map((state, i) => `${names[i]}${i === week.today ? ' (today)' : ''}: ${state}`)
+    .map((state, i) => `${names[i]}${dates[i] === today ? ' (today)' : ''}: ${state}`)
     .join(', ')
 
   return (
     <span role="img" aria-label={label} className="block">
-      <Squares days={days} />
+      <Squares days={days} dates={dates} today={today} />
     </span>
   )
 }
 
-function Squares({ days }: { days: DayState[] }) {
+function Squares({ days, dates, today }: { days: DayState[]; dates: string[]; today: string }) {
   return (
     <span className="grid grid-cols-7 gap-1.5">
       {days.map((state, i) => (
         <span key={i}>
-          <DayLetter i={i} />
+          <DayLetter letter={letters[i]!} today={dates[i] === today} />
           <span
             className={`flex aspect-[4/5] max-h-20 w-full flex-col items-center justify-between rounded-lg py-1 ${
               state === 'rest' ? 'bg-quiet' : state === 'done' ? '' : 'border-2 border-person'
             } ${state === 'missed' ? 'border-dashed' : ''} ${fill[state]}`}
           >
-            <span className="text-[0.8125rem] leading-none font-semibold">{week.dates[i]}</span>
+            <span className="text-[0.8125rem] leading-none font-semibold">{Number(dates[i]?.slice(8))}</span>
             <DayMark state={state} className="size-5" />
           </span>
         </span>
@@ -45,15 +45,14 @@ function Squares({ days }: { days: DayState[] }) {
   )
 }
 
-function DayLetter({ i }: { i: number }) {
-  const today = i === week.today
+function DayLetter({ letter, today }: { letter: string; today: boolean }) {
   return (
     <span
       className={`mx-auto mb-1 block w-6 text-center text-[0.8125rem] leading-5 ${
         today ? 'rounded-sm bg-ink font-bold text-ground' : 'font-medium text-muted'
       }`}
     >
-      {letters[i]}
+      {letter}
     </span>
   )
 }

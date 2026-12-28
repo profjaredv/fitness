@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 .tonal-probe.json
+.outbox*.jsonl
 
 node_modules/
 .DS_Store

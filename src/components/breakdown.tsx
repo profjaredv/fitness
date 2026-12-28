@@ -1,4 +1,4 @@
-import type { BoardMember } from '@/lib/sample'
+import type { BoardMember } from '@/server/weeks'
 
 const parts = [
   { key: 'consistency', label: 'Consistency', max: 50 },
@@ -18,7 +18,7 @@ export function Breakdown({ member }: { member: BoardMember }) {
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="font-semibold">{label}</dt>
                 <dd className="tabular-nums">
-                  <b>{score[key]}</b> <span className="text-muted">of {max}</span>
+                  <b>{Number(score[key].toFixed(1))}</b> <span className="text-muted">of {max}</span>
                 </dd>
               </div>
               <div className="mt-1 h-2 overflow-hidden rounded-[var(--round)] bg-quiet" aria-hidden="true">
@@ -28,14 +28,16 @@ export function Breakdown({ member }: { member: BoardMember }) {
           ))}
         </dl>
       )}
-      {workouts ? (
+      {workouts?.length === 0 ? (
+        <p className="mt-4 text-muted">No workouts are logged for this week.</p>
+      ) : workouts ? (
         <ul className="mt-4 border-t border-line">
           {workouts.map(w => (
-            <li key={w.day} className="flex flex-wrap items-baseline gap-x-3 border-b border-line py-2">
+            <li key={w.id} className="flex flex-wrap items-baseline gap-x-3 border-b border-line py-2">
               <span className="w-9 text-muted">{w.day}</span>
               <span className="flex-1 font-semibold">{w.title}</span>
               <span className="text-muted tabular-nums">
-                {w.minutes} min, effort {w.rating}
+                {w.minutes} min{w.rating === null ? ', not rated' : `, effort ${w.rating}`}
               </span>
             </li>
           ))}
