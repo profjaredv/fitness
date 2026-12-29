@@ -76,7 +76,7 @@ export function SignInForm({ initialEmail = '', intro, beforeCode }: Props) {
     })
 
   return (
-    <div className="rounded-[var(--round)] bg-surface p-5">
+    <div className="rounded-[var(--round)] bg-surface  p-5">
       {step === 'email' ? (
         <form
           onSubmit={e => {

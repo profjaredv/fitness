@@ -57,6 +57,13 @@
       "when": 1798521363257,
       "tag": "0007_tonal_programs",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798524617439,
+      "tag": "0008_race_cheer",
+      "breakpoints": true
     }
   ]
 }

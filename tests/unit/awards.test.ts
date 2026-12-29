@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awards, chase, type PastWeek, placesGained, streak, wins } from '@/lib/awards'
+import { awards, chase, levelFor, longestStreak, type PastWeek, placesGained, pointsEarned, streak, trophies, wins } from '@/lib/awards'
 
 const week = (weekStart: string, done: number, extra: Partial<PastWeek> = {}): PastWeek =>
   ({ memberId: 'n', weekStart, planned: 5, done, total: done * 10, status: 'locked', ...extra })
@@ -53,4 +53,24 @@ it('names the nearest rival', () => {
   expect(chase(people(60), 'n', false)).toBe('You are tied with Rosa.')
   expect(chase(people(null), 'n', false)).toBe('Make a plan to join the race.')
   expect(chase(people(10).slice(0, 1), 'n', false)).toBeNull()
+})
+
+it('turns points from finished weeks into levels', () => {
+  expect(levelFor(0)).toEqual({ level: 1, into: 0, size: 100 })
+  expect(levelFor(pointsEarned([{ total: 80 }, { total: null }, { total: 45 }]))).toEqual({ level: 2, into: 25, size: 100 })
+})
+
+it('remembers the longest streak after it ends', () => {
+  const past = [
+    week('2026-05-04', 5), week('2026-05-11', 0, { planned: 0, status: 'paused' }), week('2026-05-18', 4),
+    week('2026-05-25', 1), week('2026-06-01', 5),
+  ]
+  expect(longestStreak(past)).toBe(2)
+  expect(longestStreak([])).toBe(0)
+})
+
+it('shows each trophy as won or how close it is', () => {
+  const all = trophies({ workouts: 5, miles: 30, pounds: 0, perfect: 0, streak: 1, wins: 0 })
+  expect(all.filter(t => t.won).map(t => t.name)).toEqual(['First workout', '26.2 miles run'])
+  expect(all.find(t => t.name === '25 workouts')!.progress).toBeCloseTo(0.2)
 })

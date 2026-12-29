@@ -74,3 +74,43 @@ export function chase(people: { id: string; name: string; total: number | null }
   if (next.total === me.total) return `You ${over ? 'tied' : 'are tied'} with ${next.name}.`
   return over ? `You won by ${points(me.total - next.total!)}.` : `You lead ${next.name} by ${points(me.total - next.total!)}.`
 }
+
+const LEVEL_POINTS = 100
+
+/** Every point from a finished week counts toward the next level, so levels only go up by training. */
+export function levelFor(points: number) {
+  return { level: Math.floor(points / LEVEL_POINTS) + 1, into: points % LEVEL_POINTS, size: LEVEL_POINTS }
+}
+
+export const pointsEarned = (past: Pick<PastWeek, 'total'>[]) => past.reduce((sum, w) => sum + (w.total ?? 0), 0)
+
+/** The longest streak ever, so that a trophy is never taken back. */
+export function longestStreak(past: Pick<PastWeek, 'weekStart' | 'planned' | 'done' | 'status'>[]) {
+  let best = 0
+  let run = 0
+  for (const w of past.toSorted((a, b) => a.weekStart.localeCompare(b.weekStart))) {
+    if (w.status === 'paused') continue
+    run = keepsStreak(w) ? run + 1 : 0
+    best = Math.max(best, run)
+  }
+  return best
+}
+
+export type Career = { workouts: number; miles: number; pounds: number; perfect: number; streak: number; wins: number }
+
+const shelf: { name: string; of: keyof Career; goal: number }[] = [
+  { name: 'First workout', of: 'workouts', goal: 1 },
+  { name: '25 workouts', of: 'workouts', goal: 25 },
+  { name: '100 workouts', of: 'workouts', goal: 100 },
+  { name: 'Perfect week', of: 'perfect', goal: 1 },
+  { name: '4-week streak', of: 'streak', goal: 4 },
+  { name: 'Week won', of: 'wins', goal: 1 },
+  { name: '26.2 miles run', of: 'miles', goal: 26.2 },
+  { name: '100 miles run', of: 'miles', goal: 100 },
+  { name: '100,000 lb lifted', of: 'pounds', goal: 100_000 },
+  { name: '1,000,000 lb lifted', of: 'pounds', goal: 1_000_000 },
+]
+
+/** Every trophy, with how close the person is, from 0 to 1. */
+export const trophies = (career: Career) =>
+  shelf.map(({ name, of, goal }) => ({ name, of, progress: Math.min(1, career[of] / goal), won: career[of] >= goal }))

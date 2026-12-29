@@ -66,7 +66,7 @@ export const planStatus = pgEnum('plan_status', ['active', 'finished', 'archived
 export const plannedStatus = pgEnum('planned_status', ['planned', 'done', 'missed', 'moved', 'excused'])
 export const sessionSource = pgEnum('session_source', ['tonal', 'import', 'manual', 'google'])
 export const connectionStatus = pgEnum('connection_status', ['connected', 'reconnect_needed'])
-export const cheerKind = pgEnum('cheer_kind', ['cheer', 'help'])
+export const cheerKind = pgEnum('cheer_kind', ['cheer', 'help', 'race'])
 export const weekStatus = pgEnum('week_status', ['open', 'locked', 'paused', 'reopened'])
 export const jobStatus = pgEnum('job_status', ['running', 'succeeded', 'failed'])
 

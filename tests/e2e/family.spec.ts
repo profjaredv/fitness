@@ -166,10 +166,13 @@ test('a member signs in, makes a plan, and cannot open the admin screen', async 
 test('logging takes 4 taps or fewer and counts toward the plan', async () => {
   await nadia.goto('/today')
   await nadia.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Log' }).tap()
+  await expect(nadia.getByRole('button', { name: 'Save workout' })).toBeInViewport({ ratio: 1 })
   await nadia.getByText('Run', { exact: true }).tap()
   await nadia.getByText('6', { exact: true }).tap()
   await nadia.getByRole('button', { name: 'Save workout' }).tap()
   await expect(nadia.getByRole('status')).toContainText('It counts toward')
+  await nadia.waitForTimeout(700)
+  await nadia.screenshot({ path: 'test-results/shots/done-390.png' })
 
   // The next log starts from the last one, so the type is already chosen.
   await nadia.goto('/log')
@@ -195,7 +198,7 @@ test('someone else confirms a typed workout and sends encouragement', async () =
   await expect(admin.getByText('You confirmed this.').filter({ visible: true })).toBeVisible()
   await admin.getByRole('button', { name: 'You’ve got this!' }).filter({ visible: true }).tap()
   await expect(admin.getByText('Sent.').filter({ visible: true })).toBeVisible()
-  await admin.screenshot({ path: 'test-results/shots/support-390.png', fullPage: true })
+  await admin.screenshot({ path: 'test-results/shots/support-390.png' })
   await nadia.goto('/today')
   await expect(nadia.getByText('Admin: You’ve got this!')).toBeVisible()
   await expect(nadia.getByText('Verified').first()).toBeVisible()
@@ -413,11 +416,24 @@ test('the dots show three weeks for everyone', async () => {
     from members, generate_series(0, 6, 2) d where display_name = 'Omar'`)
   await db.end()
   await nadia.goto('/board')
-  await expect(nadia.getByRole('region', { name: 'Podium' }).getByRole('link')).toHaveCount(3)
+  await expect(nadia.getByRole('region', { name: 'Race' }).getByRole('button')).toHaveCount(3)
   await expect(nadia.getByText(/^You (lead|are)/)).toBeVisible()
   const track = nadia.getByRole('region', { name: 'Consistency' }).locator('details', { hasText: 'Nadia' })
   await track.getByText('Nadia').tap()
   await expect(track.getByText(/of 3 planned done, \d active day/).first()).toBeVisible()
+
+  // A finished week ends on a podium.
+  await nadia.getByRole('link', { name: 'Week before' }).tap()
+  await expect(nadia.getByRole('list', { name: 'Podium' }).getByRole('button')).toHaveCount(3)
+  await nadia.waitForTimeout(1800)
+  await nadia.screenshot({ path: 'test-results/shots/podium-390.png' })
+  await nadia.getByRole('list', { name: 'Podium' }).getByRole('button', { name: /Omar/ }).tap()
+  const panel = nadia.getByRole('dialog', { name: 'Omar' })
+  await expect(panel).toBeVisible()
+  await nadia.waitForTimeout(600)
+  await nadia.screenshot({ path: 'test-results/shots/panel-390.png' })
+  await panel.getByRole('button', { name: 'Close' }).tap()
+  await expect(panel).toHaveCount(0)
 })
 
 /** Finds text that is hard to read on its background. It runs in the page. */
@@ -465,7 +481,6 @@ for (const width of [320, 390, 768, 1200, 1440]) {
         [...document.querySelectorAll('main button, main select, main input:not(.sr-only), main textarea, nav a')]
           .filter(e => e.checkVisibility())
           .filter(e => (e.closest('label') ?? e).getBoundingClientRect().height < 47.5)
-          .filter(e => !e.matches('h2 button')) // The board's card button covers the whole card.
           .map(e => e.outerHTML.slice(0, 80)),
       )
       expect(small, path).toEqual([])

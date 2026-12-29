@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
-import { Board } from '@/components/board'
 import { ConsistencyCard } from '@/components/consistency'
-import { Podium } from '@/components/podium'
+import { FamilyActivity } from '@/components/family-activity'
+import { Race } from '@/components/race'
 import { TotalCard } from '@/components/total-card'
 import { Page } from '@/components/ui'
 import { WeekNav } from '@/components/week-nav'
 import { chase } from '@/lib/awards'
-import { isDate, pacificDate, weekDates, weekStartOf } from '@/lib/time'
+import { isDate, pacificDate, weekday, weekDates, weekStartOf } from '@/lib/time'
 import { requireMember } from '@/server/viewer'
 import { closeDueWeeks, getActivity, getBoard, getConsistency, getFamilyTotal } from '@/server/weeks'
 
@@ -29,15 +29,29 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
     getConsistency(week, now),
   ])
 
+  const over = week < current
+  const left = 7 - weekday(today)
+  const clock = over ? '' : left === 1 ? 'Last day!' : `${left} days left`
+
   return (
     <Page title="Board" wide nav={<WeekNav path="/board" week={week} current={current} max={current} />}>
-      <Podium members={members} line={chase(members, viewer.id, week < current)} />
-      <ConsistencyCard data={consistency} statuses={Object.fromEntries(members.map(m => [m.id, m.status]))} />
-      <div className={`grid gap-4 ${miles.allTime > 0 ? 'md:grid-cols-2' : ''}`}>
+      <div className="grid items-start gap-5 desk:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Race
+          key={week}
+          viewerId={viewer.id}
+          members={members}
+          week={{ dates: weekDates(week), today }}
+          over={over}
+          clock={clock}
+          line={chase(members, viewer.id, over)}
+        />
+        <ConsistencyCard data={consistency} statuses={Object.fromEntries(members.map(m => [m.id, m.status]))} />
+      </div>
+      <div className={`grid items-start gap-5 ${miles.allTime > 0 ? 'md:grid-cols-2' : ''}`}>
         <TotalCard what="pounds" total={pounds} thisWeek={week === current} />
         {miles.allTime > 0 && <TotalCard what="miles" total={miles} thisWeek={week === current} />}
       </div>
-      <Board key={week} viewerId={viewer.id} members={members} activity={activity} week={{ dates: weekDates(week), today }} />
+      <FamilyActivity activity={activity} />
     </Page>
   )
 }

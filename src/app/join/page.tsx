@@ -14,7 +14,7 @@ export default async function JoinPage() {
   if (!viewer) return <Welcome><JoinForm /></Welcome>
   return (
     <Welcome>
-      <div className="space-y-3 rounded-[var(--round)] bg-surface p-5">
+      <div className="space-y-3 rounded-[var(--round)] bg-surface  p-5">
         <p>You are signed in as <b>{viewer.displayName}</b>. This link is for someone else, so send it to them.</p>
         <Link href="/today" className={primary}>Go to the board</Link>
         <form action={signOutAction}><button className={`${secondary} w-full`}>Sign out</button></form>

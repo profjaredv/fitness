@@ -57,14 +57,6 @@ export function KindIcon({ kind }: { kind: keyof typeof kindMarks }) {
   return <><Svg className="size-5">{kindMarks[kind]}</Svg><span className="sr-only">{kindNames[kind]}: </span></>
 }
 
-export function Crown({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="var(--gold)" stroke="var(--night)" strokeWidth={1.5} strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 18.5 2.8 8l5 3.500L12 4.500l4.2 7 5-3.500L20 18.500z" />
-    </svg>
-  )
-}
-
 const awardMarks = {
   streak: <path d="M12 3c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.2 1-3.7 2.3-5 .3 1.5 1 2.3 1.9 2.800C10.3 8.5 10.8 5.5 12 3z" />,
   wins: <path d="M4 18.5 2.8 8l5 3.500L12 4.500l4.2 7 5-3.500L20 18.500z" />,
@@ -73,8 +65,8 @@ const awardMarks = {
   miles: kindMarks.run,
 }
 
-export function AwardIcon({ name }: { name: keyof typeof awardMarks }) {
-  return <Svg className="size-4">{awardMarks[name]}</Svg>
+export function AwardIcon({ name, className = 'size-4' }: { name: keyof typeof awardMarks; className?: string }) {
+  return <Svg className={className}>{awardMarks[name]}</Svg>
 }
 
 export function Verified({ className }: { className?: string }) {

@@ -293,14 +293,22 @@ The phone has a bottom bar with five items: **Today, Board, Log, Plan, Me**. Log
 
 ### Desktop layout
 
-- At 768 px, the board becomes two columns.
-- At 1,200 px, the bottom bar becomes a left sidebar. The Board shows the ranked cards, the selected person's details, and family activity side by side.
+- At 768 px, the family totals sit side by side.
+- At 1,200 px, the bottom bar becomes a left sidebar, and the Board shows the race and everyone's consistency side by side. A person's details open in a panel.
 - Limit the content width so that lines and cards do not stretch across a large monitor.
 - Support keyboard navigation, visible focus, and hover details.
 
 ### Visual direction
 
-The seven-day strip is the signature element, and it looks the same on every screen. Each person has one color. It glows in the dark band at the top of their own screens and fills the header of their card on the Board. Headers are near-black, orange marks main actions, and gold is only for winning. Use large score numbers and strong contrast. In Phase 1, build two different looks of the Board with invented data and stop so that Jared can choose one. **Chosen: Calendar**, with a separate card per person and a dated square for each day.
+A serious sports look, closer to Strava or Garmin than to a cartoon. No mascots or emoji. Graphite and white, one hot orange for actions, and one color per person for everything that person does. Headings and numbers use a condensed italic face. A dark masthead with trail-map lines tops every screen.
+
+- **Board:** everyone races along one track toward 100 points. Tapping a person opens their week in a panel. A finished week ends on a podium.
+- **Today:** the next session, a score gauge with the week so far, and what else can earn points.
+- **Plan:** a route that winds through the week, with the person's marker on today.
+- **Log:** big type tiles and an effort meter that runs from green to red.
+- **Me:** a level with a progress bar, totals, and trophies. Levels and trophies are for fun and never change a score.
+
+The seven-day strip still appears on Today and in each person's panel. Motion is short, and people who prefer less motion see none.
 
 ## 12. Build phases
 

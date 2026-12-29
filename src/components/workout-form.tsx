@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import type { ActionResult } from '@/app/(app)/actions'
 import { ActionForm } from './action-form'
+import { KindIcon } from './icons'
 import { chip, Field, input, kinds, primary } from './ui'
 
 type Kind = 'tonal' | 'run' | 'other'
@@ -15,6 +16,9 @@ export type WorkoutDefaults = {
   pounds: number | null
   note: string
 }
+
+/** Green for easy through red for all out. */
+const heat = (n: number) => `color-mix(in oklab, #ff5a4d ${(n - 1) * 11}%, #4fd886)`
 
 const effort: Record<number, string> = {
   1: 'Very easy', 2: 'Easy', 3: 'Easy to moderate', 4: 'Moderate', 5: 'Moderate to hard',
@@ -63,9 +67,10 @@ export function WorkoutForm({
         <legend className="mb-1 font-semibold">Type</legend>
         <div className="grid grid-cols-3 gap-2">
           {kinds.map(([value, label]) => (
-            <label key={value} className={`${chip} min-h-14 text-lg`}>
+            <label key={value} className={`${chip} py-1.5 text-lg leading-tight`}>
               <input type="radio" name="kind" value={value} defaultChecked={defaults.kind === value} className="sr-only" />
-              {label}
+              <span aria-hidden="true"><KindIcon kind={value} /></span>
+              <span>{label}</span>
             </label>
           ))}
         </div>
@@ -89,7 +94,7 @@ export function WorkoutForm({
             required
             value={minutes}
             onChange={e => setMinutes(e.target.value)}
-            className={`${input} text-center font-display text-3xl! font-bold`}
+            className={`${input} text-center font-display text-4xl!`}
           />
           <button type="button" className={`${chip} text-2xl`} onClick={() => step(5)} aria-label="5 minutes more">
             +
@@ -98,12 +103,26 @@ export function WorkoutForm({
       </div>}
 
       <fieldset>
-        <legend className="mb-1 font-semibold">
-          Effort: <span className="font-normal">{rating ? `${rating}, ${effort[rating]!.toLowerCase()}` : 'choose 1 to 10'}</span>
-        </legend>
+        <legend className="mb-1 font-bold">How hard was it?</legend>
+        <div className="mb-2 flex h-14 items-end gap-3">
+          <p aria-live="polite" className="w-28 shrink-0 self-center leading-tight font-semibold">{rating ? effort[rating] : 'Choose 1 to 10'}</p>
+          <span aria-hidden="true" className="flex h-full flex-1 items-end gap-1">
+            {Object.keys(effort).map(n => (
+              <span
+                key={n}
+                className={`flex-1 rounded-sm transition-colors ${rating && Number(n) <= rating ? '' : 'bg-quiet'}`}
+                style={{ height: `${Number(n) * 10}%`, background: rating && Number(n) <= rating ? heat(Number(n)) : undefined }}
+              />
+            ))}
+          </span>
+        </div>
         <div className="grid grid-cols-5 gap-2">
           {Object.entries(effort).map(([n, label]) => (
-            <label key={n} className={`${chip} text-lg`}>
+            <label
+              key={n}
+              className={`${chip} text-xl ${rating === Number(n) ? 'border-transparent! bg-(--heat)! text-on-solid!' : ''}`}
+              style={{ '--heat': heat(Number(n)) } as React.CSSProperties}
+            >
               <input
                 type="radio"
                 name="rating"
@@ -118,10 +137,9 @@ export function WorkoutForm({
             </label>
           ))}
         </div>
-        <p className="mt-2 text-muted">2 easy, 4 moderate, 6 hard, 8 very hard, 10 all out</p>
       </fieldset>
 
-      <button className={primary}>{id ? 'Save changes' : 'Save workout'}</button>
+      <button className={`${primary} ${id ? '' : 'sticky bottom-[calc(var(--bottom-nav)+2.25rem)] z-10 desk:static'}`}>{id ? 'Save changes' : 'Save workout'}</button>
 
       <details open={Boolean(id)}>
         <summary className="flex min-h-12 cursor-pointer items-center font-semibold underline">

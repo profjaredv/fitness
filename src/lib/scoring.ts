@@ -3,6 +3,14 @@
 
 export const PASSES_PER_MONTH = 2
 
+/** What each habit is worth, for the scores and for the screens that offer them. */
+export const HABIT_POINTS = { confirm: 8, explain: 8, checkIn: 4 }
+const CONSISTENCY_POINTS = 50
+
+/** The least that finishing one more planned session adds, or null when it adds nothing. A rating can earn more. */
+export const nextSessionPoints = (f: { planned: number; done: number }) =>
+  f.done < f.planned ? Math.floor(CONSISTENCY_POINTS / f.planned) : null
+
 export type RulesVersion = 1 | 2
 
 /** `verifiedFrom` is the Monday that the admin chose for version 2, or null. */
@@ -43,9 +51,12 @@ export const isPaused = (f: Pick<WeekFacts, 'planned' | 'excused'>) => f.planned
 export function scoreWeek(f: WeekFacts): WeekScore | null {
   if (isPaused(f)) return null
 
-  const consistency = f.planned === 0 ? 0 : 50 * Math.min(1, f.done / f.planned)
+  const consistency = f.planned === 0 ? 0 : CONSISTENCY_POINTS * Math.min(1, f.done / f.planned)
   const effort = f.planned === 0 ? 0 : 30 * Math.min(1, effortShare(f))
-  const accountability = (f.confirmed ? 8 : 0) + (f.unexplained === 0 ? 8 : 0) + (f.checkInSent ? 4 : 0)
+  const accountability = 
+    (f.confirmed ? HABIT_POINTS.confirm : 0) +
+    (f.unexplained === 0 ? HABIT_POINTS.explain : 0) +
+    (f.checkInSent ? HABIT_POINTS.checkIn : 0)
 
   return { consistency, effort, accountability, total: Math.round(consistency + effort + accountability) }
 }

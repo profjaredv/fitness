@@ -2,10 +2,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { addPlannedAction, confirmWeekAction, copyWeekAction, endPlanAction, followProgramAction, setRecoveryAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
+import { PathDay } from '@/components/path-day'
 import { PlannedRow } from '@/components/planned-row'
 import { Card, Field, input, kinds, Page, primary, secondary } from '@/components/ui'
 import { WeekNav } from '@/components/week-nav'
-import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, isDate, pacificDate, shortDate, weekDates, weeksBetween, weekStartOf } from '@/lib/time'
 import { getPlans, getProgramUpdates, passesLeft } from '@/server/plans'
 import { getNewProgram } from '@/server/sync'
@@ -37,26 +37,23 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   return (
     <Page title="Plan" nav={<WeekNav path="/plan" week={start} current={current} />}>
       <div style={{ '--person': `var(--${member.color})` } as React.CSSProperties}>
-        <Card>
-          <WeekStrip days={week.days} dates={dates} today={today} />
-          {planned.length === 0 && <p className="mt-4 text-muted">No sessions are planned for this week.</p>}
-          <ul className="mt-4 divide-y divide-line">
+        <Card title={planned.length === 0 ? 'No sessions this week' : `${facts.done} of ${facts.planned} done`}>
+          <ol>
             {dates.map((date, i) => {
               const rows = planned.filter(p => p.date === date)
-              if (rows.length === 0) return null
               return (
-                <li key={date} className="pt-3">
-                  <h2 className="font-display text-lg font-bold">
-                    {dayName(date)}
-                    {date === today && ' (today)'} <span className="font-body text-base font-normal text-muted">{shortDate(date)}</span>
-                  </h2>
+                <PathDay key={date} index={i} date={date} state={week.days[i]!} today={date === today} runner={{ name: member.displayName, color: member.color }}>
                   {rows.map(p => (
                     <PlannedRow key={p.id} planned={p} today={today} isOpen={week.isOpen} passes={passes[i]!} reported={week.reported.has(p.id)} />
                   ))}
-                </li>
+                </PathDay>
               )
             })}
-          </ul>
+          </ol>
+          <p className="flex items-center gap-3 text-muted">
+            <span aria-hidden="true" className="flex w-24 shrink-0 justify-center"><span className="finish size-8 rounded-full border-2 border-ink" /></span>
+            {week.status === 'Done' ? 'Every session is done.' : 'Finish them all for a perfect week.'}
+          </p>
         </Card>
       </div>
 

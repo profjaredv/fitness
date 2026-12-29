@@ -2,13 +2,15 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { signOutAction, signOutEverywhereAction, updateProfileAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
-import { Card, Field, input, Page, secondary } from '@/components/ui'
+import { TrophyShelf } from '@/components/trophy-shelf'
+import { Card, Field, input, Page, panel, secondary } from '@/components/ui'
+import { levelFor, trophies } from '@/lib/awards'
 import { weekLabel } from '@/lib/time'
 import { WorkoutList } from '@/components/workout-list'
 import { getGoogleConnection } from '@/server/google'
 import { getTonalConnection } from '@/server/tonal'
 import { requireMember } from '@/server/viewer'
-import { closeDueWeeks, getHistory } from '@/server/weeks'
+import { closeDueWeeks, getCareer, getHistory } from '@/server/weeks'
 import { getRecentWorkouts } from '@/server/workouts'
 
 export const metadata: Metadata = { title: 'Me' }
@@ -16,17 +18,44 @@ export const metadata: Metadata = { title: 'Me' }
 export default async function MePage() {
   const member = await requireMember()
   await closeDueWeeks(new Date())
-  const [history, workouts, tonal, google] = await Promise.all([
+  const [history, workouts, tonal, google, career] = await Promise.all([
     getHistory(member.id),
     getRecentWorkouts(member.id, 3),
     getTonalConnection(member.id),
     getGoogleConnection(member.id),
+    getCareer(member.id),
   ])
+  const { level, into, size } = levelFor(career.points)
+  const facts = [
+    [career.workouts, career.workouts === 1 ? 'workout' : 'workouts'], [career.streak, 'best streak'], [career.wins, career.wins === 1 ? 'win' : 'wins'],
+  ] as const
 
   return (
     <Page title={member.displayName}>
+      <section aria-label="Level and totals" className={`${panel} overflow-hidden`}>
+        <div className="p-4 pb-5">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-5xl leading-none uppercase">Level {level}</h2>
+            <p className="font-semibold text-muted">{size - into} points to level {level + 1}</p>
+          </div>
+          <div aria-hidden="true" className="mt-3 h-3 overflow-hidden rounded-full bg-quiet">
+            <div className="h-full rounded-full" style={{ width: `${(into / size) * 100}%`, background: `var(--${member.color}-solid)` }} />
+          </div>
+        </div>
+        <dl className="grid grid-cols-3 divide-x divide-line border-t border-line py-3 text-center">
+          {facts.map(([value, label]) => (
+            <div key={label} className="flex flex-col-reverse px-1">
+              <dt className="text-sm text-muted">{label}</dt>
+              <dd className="font-display text-5xl leading-none tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <TrophyShelf trophies={trophies(career)} />
+
       {member.isAdmin && (
-        <Link href="/family" className={`${secondary} w-full bg-surface`}>
+        <Link href="/family" className={`${secondary} w-full`}>
           Manage the family
         </Link>
       )}
@@ -52,7 +81,7 @@ export default async function MePage() {
                     {w.reopenedAt && ', reopened'}
                   </span>
                 </span>
-                <b className="font-display text-3xl tabular-nums">{w.total ?? '–'}</b>
+                <b className="font-display text-4xl tabular-nums">{w.total ?? '–'}</b>
               </Link>
             </li>
           ))}

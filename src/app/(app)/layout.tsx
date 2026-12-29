@@ -6,9 +6,9 @@ export const dynamic = 'force-dynamic'
 
 // Every page also checks for itself, because a layout does not run again on each navigation.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const member = await requireMember()
+  await requireMember()
   return (
-    <div className="desk:flex" data-me={member.color}>
+    <div className="desk:flex">
       <a
         href="#main"
         className="sr-only z-50 bg-ink p-4 text-ground focus:not-sr-only focus:fixed focus:left-2 focus:top-2"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rankByTotal, scoreWeek, sessionLoad, weekStatus, type WeekFacts } from '@/lib/scoring'
+import { rankByTotal, scoreWeek, sessionLoad, weekStatus, type WeekFacts, nextSessionPoints } from '@/lib/scoring'
 
 const base: WeekFacts = {
   planned: 4, excused: 0, done: 4, load: 1000, ratedSessions: 4, previousLoads: [1000, 1000],
@@ -68,3 +68,9 @@ it.each([
   [{ planned: 0, excused: 2, done: 0, missed: 0 }, 'Paused'],
   [{ planned: 0, excused: 0, done: 0, missed: 0 }, null],
 ] as const)('labels %j as %s', (facts, label) => expect(weekStatus(facts)).toBe(label))
+
+it('offers the points that one more planned session is sure to add', () => {
+  expect(nextSessionPoints({ planned: 3, done: 1 })).toBe(16)
+  expect(nextSessionPoints({ planned: 3, done: 3 })).toBeNull()
+  expect(nextSessionPoints({ planned: 0, done: 0 })).toBeNull()
+})

@@ -1,14 +1,16 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { after } from 'next/server'
-import { FamilyActivity } from '@/components/board'
-import { Card, Page, primary } from '@/components/ui'
-import { StatusLabel } from '@/components/icons'
+import { Avatar } from '@/components/avatar'
+import { FamilyActivity } from '@/components/family-activity'
+import { Card, Page, panel, primary } from '@/components/ui'
+import { Gauge } from '@/components/gauge'
+import { AwardIcon, StatusLabel, Verified } from '@/components/icons'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, longDate, pacificDate, weekDates, weekday, weekStartOf } from '@/lib/time'
 import { getCheers } from '@/server/cheers'
 import { chase } from '@/lib/awards'
-import { isVerified } from '@/lib/scoring'
+import { HABIT_POINTS, isVerified, nextSessionPoints } from '@/lib/scoring'
 import { checkInWeek, getCheckIn } from '@/server/check-ins'
 import { syncGoogleIfStale } from '@/server/google'
 import { getNewProgram } from '@/server/sync'
@@ -42,51 +44,62 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const race = mine?.rank ? chase(board, member.id, false) : null
   const upcoming = [...week.planned, ...next.planned].find(p => p.status === 'planned' && p.date >= today)
 
-  const todo: { href: string; text: string }[] = []
+  const worth = nextSessionPoints(week.facts)
+
+  const todo: { href: string; text: string; reward?: string }[] = []
   if (program) todo.push({ href: '/plan/new?from=tonal', text: `Choose your days for ${program.name}` })
-  if (checkIn && !sent?.submittedAt) todo.push({ href: '/check-in', text: 'Send your weekly check-in by Monday at noon' })
+  if (checkIn && !sent?.submittedAt) {
+    todo.push({ href: '/check-in', text: 'Send your weekly check-in by Monday at noon', reward: `+${HABIT_POINTS.checkIn}` })
+  }
   if (week.facts.unexplained > 0) {
     const n = week.facts.unexplained
-    todo.push({ href: '/plan', text: `Move, excuse, or explain ${n} missed ${n === 1 ? 'session' : 'sessions'}` })
+    todo.push({ href: '/plan', text: `Move, excuse, or explain ${n} missed ${n === 1 ? 'session' : 'sessions'}`, reward: `+${HABIT_POINTS.explain}` })
   }
   if (weekday(today) >= 3 && next.planned.length > 0 && !next.facts.confirmed && now < confirmDeadline(next.weekStart)) {
-    todo.push({ href: `/plan?week=${next.weekStart}`, text: 'Confirm next week by Sunday at 9 p.m.' })
+    todo.push({ href: `/plan?week=${next.weekStart}`, text: 'Confirm next week by Sunday at 9 p.m.', reward: `+${HABIT_POINTS.confirm}` })
   }
-  for (const w of unrated) todo.push({ href: `/workouts/${w.id}`, text: `Rate ${w.title}` })
+  for (const w of unrated) todo.push({ href: `/workouts/${w.id}`, text: `Rate ${w.title}`, reward: 'Effort' })
 
   return (
-    <Page title="Today" intro={longDate(today)}>
+    <Page
+      title="Today"
+      intro={longDate(today)}
+    >
       {logged && (
-        <div role="status" className="rounded-[var(--round)] border-2 border-ink bg-surface p-4">
-          <p className="font-semibold">Saved: {logged.workout.title}, {logged.workout.minutes} min.</p>
-          <p>
+        <div role="status" className={`${panel} pop border-l-6 border-accent p-5`}>
+          <p className="flex items-center gap-2 font-display text-4xl leading-none uppercase"><Verified className="size-8" />Workout saved</p>
+          <p className="mt-2 text-lg font-bold">Saved: {logged.workout.title}, {logged.workout.minutes} min.</p>
+          <p className="mt-1">
             {logged.match
               ? `It counts toward ${dayName(logged.match.date)}: ${logged.match.title}.`
               : 'It is an extra session, not part of your plan.'}{' '}
-            {!isVerified(logged.workout) && 'It is self-reported until someone in the family confirms it. '}
-            <Link href={`/workouts/${logged.workout.id}`} className="inline-block py-3 font-semibold underline">
-              Change
-            </Link>
+            {!isVerified(logged.workout) && 'It is self-reported until someone in the family confirms it.'}
+          </p>
+          <p className="mt-2 flex gap-6 font-bold underline">
+            <Link href="/board" className="inline-flex min-h-12 items-center">See the race</Link>
+            <Link href={`/workouts/${logged.workout.id}`} className="inline-flex min-h-12 items-center">Change</Link>
           </p>
         </div>
       )}
 
-      <Card>
+      <section aria-label="Up next" className={`${panel} p-5`}>
         {upcoming ? (
           <>
-            <p className="text-muted">{upcoming.date === today ? 'Up next, today' : `Up next, ${dayName(upcoming.date)}`}</p>
-            <h2 className="mt-1 font-display text-4xl leading-none font-extrabold break-words">{upcoming.title}</h2>
-            {upcoming.targetMinutes && <p className="mt-2 text-lg">{upcoming.targetMinutes} minutes</p>}
-            <Link
-              href={weekStartOf(upcoming.date) === thisWeek ? `/log?planned=${upcoming.id}` : '/log'}
-              className={`${primary} mt-4`}
-            >
+            <div className="flex items-center justify-between gap-3">
+              <p className="font-bold text-muted">{upcoming.date === today ? 'Up next, today' : `Up next, ${dayName(upcoming.date)}`}</p>
+              {worth !== null && weekStartOf(upcoming.date) === thisWeek && (
+                <span className="shrink-0 rounded-full bg-quiet px-3 py-1 text-sm font-bold">{worth}+ points</span>
+              )}
+            </div>
+            <h2 className="mt-2 font-display text-6xl leading-[0.9] break-words uppercase">{upcoming.title}</h2>
+            {upcoming.targetMinutes && <p className="mt-2 text-lg font-bold">{upcoming.targetMinutes} minutes</p>}
+            <Link href={weekStartOf(upcoming.date) === thisWeek ? `/log?planned=${upcoming.id}` : '/log'} className={`${primary} mt-5`}>
               Log it
             </Link>
           </>
         ) : (
           <>
-            <h2 className="font-display text-3xl leading-tight font-extrabold">
+            <h2 className="font-display text-5xl leading-none uppercase">
               {week.planned.length > 0 ? 'Nothing left this week' : 'Start with a plan'}
             </h2>
             <p className="mt-2 text-muted">
@@ -94,67 +107,71 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 ? 'Add a plan if you want sessions for next week.'
                 : 'Your score measures you against your own plan.'}
             </p>
-            <Link href="/plan/new" className={`${primary} mt-4`}>
-              Make a plan
-            </Link>
+            <Link href="/plan/new" className={`${primary} mt-5`}>Make a plan</Link>
           </>
         )}
+      </section>
+
+      <Card title="Your week">
+        <div className="mb-4 flex items-center gap-5">
+          <Gauge value={mine?.total ?? 0} color={member.color}>
+            <span className="sr-only">Score </span>
+            <b className="block font-display text-6xl leading-[0.85] tabular-nums">{mine?.total ?? '–'}</b>
+            <span className="text-sm text-muted">of 100</span>
+          </Gauge>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="font-display text-3xl leading-none">
+              {week.facts.planned === 0 ? 'Nothing planned' : `${week.facts.done} of ${week.facts.planned} done`}
+            </p>
+            {week.status && <p><StatusLabel status={week.status} /></p>}
+            {mine && mine.streak >= 2 && <p className="flex items-center gap-1 font-semibold"><AwardIcon name="streak" />{mine.streak}-week streak</p>}
+          </div>
+        </div>
+        <div style={{ '--person': `var(--${member.color})` } as React.CSSProperties}>
+          <WeekStrip days={week.days} dates={weekDates(thisWeek)} today={today} />
+        </div>
       </Card>
 
       {race && (
-        <Link href="/board" className="flex items-center gap-4 rounded-[var(--round)] bg-accent p-4 text-on-accent">
-          <b className="font-display text-5xl leading-none font-extrabold tabular-nums"><span className="sr-only">Rank </span>{mine!.rank}</b>
-          <span className="min-w-0 flex-1 text-lg leading-snug font-semibold">
-            {race}
-            {mine!.streak >= 2 && <span className="block text-base font-normal">You are on a {mine!.streak}-week streak.</span>}
-          </span>
-          <span aria-hidden="true">→</span>
+        <Link href="/board" className="track press flex items-center gap-4 rounded-[var(--round)] p-4">
+          <b className="font-display text-7xl leading-[0.8] text-[#ff8a5c] tabular-nums"><span className="sr-only">Rank </span>{mine!.rank}</b>
+          <span className="min-w-0 flex-1 text-lg leading-snug font-bold">{race}</span>
+          <span aria-hidden="true" className="finish h-12 w-3" />
         </Link>
       )}
 
       {cheers.length > 0 && (
-        <Card title="From your family">
-          <ul className="space-y-2">
-            {cheers.map(c => (
-              <li key={c.id} className="flex items-center gap-3 text-lg">
-                <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ background: `var(--${c.color})` }} />
-                <span className="min-w-0 break-words"><b>{c.from}:</b> {c.text}</span>
+        <section aria-label="From your family">
+          <ul className="space-y-3">
+            {cheers.map((c, i) => (
+              <li key={c.id} className="pop flex items-center gap-3" style={{ animationDelay: `${i * 0.12}s` }}>
+                <Avatar name={c.from} color={c.color} />
+                <span className={`${panel} min-w-0 rounded-bl-md px-4 py-3 text-lg break-words`}><b>{c.from}:</b> {c.text}</span>
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
 
-      {todo.length > 0 && (
-        <Card title="To do">
-          <ul className="divide-y divide-line">
-            {todo.map(t => (
-              <li key={t.href + t.text}>
-                <Link href={t.href} className="flex min-h-12 items-center justify-between gap-3 py-2 font-semibold">
-                  {t.text}
-                  <span aria-hidden="true">→</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      <Card title="Your week">
-        <div style={{ '--person': `var(--${member.color})` } as React.CSSProperties}>
-          <WeekStrip days={week.days} dates={weekDates(thisWeek)} today={today} />
-        </div>
-        <p className="mt-3 flex flex-wrap items-center gap-x-3">
-          {week.status && <StatusLabel status={week.status} />}
-          <span className="text-muted">
-            {week.facts.planned === 0 ? 'Nothing planned' : `${week.facts.done} of ${week.facts.planned} done`}
-          </span>
-        </p>
+      <Card title="Earn more points">
+        {todo.length === 0 && <p className="text-muted">Nothing else to do right now.</p>}
+        <ul className="space-y-2">
+          {todo.map(q => (
+            <li key={q.href + q.text}>
+              <Link href={q.href} className="press flex min-h-14 items-center gap-3 rounded-lg bg-quiet px-3 py-2 font-bold">
+                <span className="min-w-0 flex-1 leading-snug break-words">{q.text}</span>
+                {q.reward && (
+                  <span className="shrink-0 rounded-full bg-accent px-3 py-1 text-sm font-bold text-on-accent">
+                    {q.reward}<span className="sr-only"> points</span>
+                  </span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </Card>
 
-      <div className="rounded-[var(--round)] bg-surface p-4">
-        <FamilyActivity activity={activity} />
-      </div>
+      <FamilyActivity activity={activity} />
     </Page>
   )
 }

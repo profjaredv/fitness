@@ -31,7 +31,7 @@ export function JoinForm() {
 
   if (!invite) {
     return (
-      <p role={error ? 'alert' : 'status'} className="rounded-[var(--round)] bg-surface p-5 font-semibold">
+      <p role={error ? 'alert' : 'status'} className="rounded-[var(--round)] bg-surface  p-5 font-semibold">
         {error || 'Checking your invite'}
       </p>
     )

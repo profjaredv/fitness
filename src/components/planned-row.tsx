@@ -29,14 +29,14 @@ export function PlannedRow({ planned: p, today, isOpen, passes, reported }: { pl
   const moveDays = [...weekDates(start), ...weekDates(addDays(start, 7))].filter(d => d >= today && d !== p.date)
 
   const heading = (
-    <span className="flex items-start gap-3 py-3">
-      <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg ${state === 'done' ? 'bg-person text-on-person' : 'border-2 border-person text-person'}`}>
-        <DayMark state={state} />
+    <span className="flex items-start gap-2 py-2">
+      <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${state === 'done' ? 'bg-person text-on-person' : 'border-2 border-person text-person'}`}>
+        <DayMark state={state} className="size-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold break-words">
+        <span className="block font-bold break-words">
           {p.title}
-          {p.targetMinutes ? <span className="font-normal text-muted">, {p.targetMinutes}&nbsp;min</span> : null}
+          {p.targetMinutes ? <span className="font-medium text-muted">, {p.targetMinutes}&nbsp;min</span> : null}
         </span>
         <span className="block text-muted break-words">{text}</span>
       </span>
@@ -49,7 +49,7 @@ export function PlannedRow({ planned: p, today, isOpen, passes, reported }: { pl
   return (
     <details className="group">
       <summary className="cursor-pointer list-none rounded-lg [&::-webkit-details-marker]:hidden">{heading}</summary>
-      <div className="space-y-5 pb-4 pl-11">
+      <div className="space-y-5 pb-4">
         {p.sessionId && (
           <Link href={`/workouts/${p.sessionId}`} className={secondary}>
             Open the workout

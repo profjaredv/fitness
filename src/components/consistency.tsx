@@ -1,7 +1,9 @@
 import type { Consistency, DotState } from '@/server/weeks'
 import { shortDate } from '@/lib/time'
 import type { Status } from '@/lib/scoring'
+import { Avatar } from './avatar'
 import { StatusLabel } from './icons'
+import { panel } from './ui'
 
 const words: Record<DotState, string> = {
   active: 'Worked out', reported: 'Self-reported', missed: 'Missed', planned: 'Planned', off: 'Rest or excused',
@@ -36,17 +38,18 @@ const due = (p: Consistency['people'][number]) => p.weeks.reduce((sum, w) => sum
 export function ConsistencyCard({ data, statuses }: { data: Consistency; statuses: Record<string, Status | null> }) {
   const used = new Set(data.people.flatMap(p => p.weeks.flatMap(w => w.dots.map(d => d.state))))
   return (
-    <section aria-label="Consistency" className="rounded-[var(--round)] bg-surface p-4">
-      <h2 className="font-display text-2xl leading-tight font-bold">Who’s on track</h2>
+    <section aria-label="Consistency" className={`${panel} p-4`}>
+      <h2 className="font-display text-3xl leading-tight">Who’s on track</h2>
       <p className="text-muted">Three weeks, one dot a day. Tap a person for details.</p>
-      <ul className="mt-2 grid gap-x-10 divide-y divide-line md:grid-cols-2 md:divide-y-0">
+      <ul className="mt-2 grid gap-x-10 divide-y divide-line md:grid-cols-2 md:divide-y-0 desk:grid-cols-1 desk:divide-y">
         {data.people.map(p => (
           <li key={p.id} style={{ '--person': `var(--${p.color})` } as React.CSSProperties}>
             <details className="py-3">
               <summary className="block cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                 <span className="mb-2 flex items-center justify-between gap-3">
-                  <span className="min-w-0">
-                    <b className="font-display text-xl leading-tight break-words">{p.name}</b>{' '}
+                  <Avatar name={p.name} color={p.color} size="sm" />
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <b className="block text-lg break-words">{p.name}</b>
                     {due(p) > 0 && <span className="whitespace-nowrap text-muted">{done(p)} of {due(p)} done</span>}
                   </span>
                   {inWords(statuses[p.id] ?? null)}

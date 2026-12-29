@@ -18,7 +18,7 @@ export function Breakdown({ member, viewerId }: { member: BoardMember; viewerId:
       <p>{note}</p>
       {sessions.length > 0 && (
         <section className="mt-4">
-          <h3 className="font-semibold">The plan</h3>
+          <h3 className="font-display text-2xl">The plan</h3>
           <ul className="mt-1 space-y-1.5">
             {sessions.map(p => (
               <li key={p.id} className="flex items-baseline gap-3">
@@ -46,7 +46,7 @@ export function Breakdown({ member, viewerId }: { member: BoardMember; viewerId:
                   <b>{Number(score[key].toFixed(1))}</b> <span className="text-muted">of {max}</span>
                 </dd>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-quiet" aria-hidden="true">
+              <div className="mt-1 h-3 overflow-hidden rounded-full bg-quiet" aria-hidden="true">
                 <div className="h-full rounded-full bg-person" style={{ width: `${(score[key] / max) * 100}%` }} />
               </div>
             </div>

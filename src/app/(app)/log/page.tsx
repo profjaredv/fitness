@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { logWorkoutAction } from '../actions'
+import { RouteLines } from '@/components/route-lines'
 import { WorkoutForm } from '@/components/workout-form'
 import { pacificDate, pacificInput, weekStartOf } from '@/lib/time'
 import { requireMember } from '@/server/viewer'
@@ -19,12 +20,13 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const planned = week.planned.find(p => p.id === plannedId)
 
   return (
-    <div className="band flex min-h-[calc(100dvh-var(--bottom-nav)-2.5rem)] flex-col justify-end pt-[calc(env(safe-area-inset-top)+3rem)] md:justify-start md:px-6 md:pt-8 md:pb-12">
-      <div className="sheet mx-auto w-full max-w-xl rounded-t-[var(--round)] bg-surface p-4 text-ink pb-6 md:rounded-[var(--round)] md:p-6">
-        <h1 className="mb-4 font-display text-3xl leading-tight font-extrabold break-words">
+    <div className="masthead flex min-h-[calc(100dvh-var(--bottom-nav)-2.5rem)] flex-col justify-end pt-[calc(env(safe-area-inset-top)+4rem)] md:justify-start md:px-6 md:pt-8 md:pb-12">
+      <RouteLines />
+      <div className="sheet relative mx-auto w-full max-w-xl rounded-t-2xl bg-surface p-4 pb-6 text-ink md:rounded-2xl md:p-6">
+        <h1 className="mb-4 font-display text-5xl leading-none break-words uppercase">
           {planned ? `Log ${planned.title}` : 'Log a workout'}
         </h1>
-        <p className="-mt-2 mb-4 text-muted">Workouts you type are self-reported until someone in the family confirms them.</p>
+        <p className="-mt-2 mb-4 text-sm text-muted">Workouts you type are self-reported until someone in the family confirms them.</p>
         <WorkoutForm
           action={logWorkoutAction}
           plannedId={planned?.id}

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."cheer_kind" ADD VALUE 'race';

@@ -14,7 +14,7 @@ import {
   type WeekFacts,
   type WeekScore,
 } from '../lib/scoring.ts'
-import { type Award, awards, placesGained, streak, wins } from '../lib/awards.ts'
+import { type Award, awards, levelFor, longestStreak, placesGained, pointsEarned, streak, wins } from '../lib/awards.ts'
 import { workoutStats } from '../lib/stats.ts'
 import {
   addDays,
@@ -149,6 +149,7 @@ export type BoardMember = {
   id: string
   name: string
   color: string
+  level: number
   total: number | null
   rank: number | null
   status: Status | null
@@ -279,6 +280,7 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
   const won = wins(active)
   return rankByTotal(built.map(b => ({ ...b.member, race: b.race }))).map(({ race, ...m }) => ({
     ...m,
+    level: levelFor(pointsEarned(active.filter(w => w.memberId === m.id))).level,
     streak: streak(active.filter(w => w.memberId === m.id), race),
     wins: won.get(m.id) ?? 0,
     awards: badges.get(m.id) ?? [],
@@ -421,7 +423,7 @@ export type OwnWeek = Awaited<ReturnType<typeof getOwnWeek>>
 export async function getActivity(viewerId: string, now: Date, limit = 8) {
   const since = pacificInstant(addDays(pacificDate(now), -6))
   const rows = await getDb()
-    .select({ workout: sessions, name: members.displayName, showDetails: members.showDetails })
+    .select({ workout: sessions, name: members.displayName, color: members.color, showDetails: members.showDetails })
     .from(sessions)
     .innerJoin(members, eq(sessions.memberId, members.id))
     .where(
@@ -436,11 +438,12 @@ export async function getActivity(viewerId: string, now: Date, limit = 8) {
     .orderBy(desc(sessions.startedAt))
     .limit(limit)
   const today = pacificDate(now)
-  return rows.map(({ workout, name, showDetails }) => {
+  return rows.map(({ workout, name, color, showDetails }) => {
     const date = pacificDate(workout.startedAt)
     return {
       id: workout.id,
       name,
+      color,
       text:
         showDetails || workout.memberId === viewerId
           ? `finished ${workout.title}, ${workoutStats(workout).join(', ')}`
@@ -540,6 +543,36 @@ export async function closeReopenedWeek(memberId: string, weekStart: DateString,
       .returning({ id: weeklyScores.id })
     if (changed.length === 0) throw new UserError('That week is not open.')
   })
+}
+
+/** What someone has done since they joined, for their own level and trophies. */
+export async function getCareer(memberId: string) {
+  const db = getDb()
+  const [scores, [totals]] = await Promise.all([
+    db
+      .select({
+        memberId: weeklyScores.memberId, weekStart: weeklyScores.weekStart, planned: weeklyScores.planned,
+        done: weeklyScores.done, total: weeklyScores.total, status: weeklyScores.status,
+      })
+      .from(weeklyScores)
+      .innerJoin(members, and(eq(weeklyScores.memberId, members.id), eq(members.active, true))),
+    db
+      .select({
+        workouts: sql`count(*)`.mapWith(Number),
+        miles: sql`coalesce(sum(case when ${sessions.kind} = 'run' then ${sessions.distance} end), 0)`.mapWith(Number),
+        pounds: sql`coalesce(sum((${sessions.details}->>'volume')::numeric), 0)`.mapWith(Number),
+      })
+      .from(sessions)
+      .where(and(eq(sessions.memberId, memberId), isNull(sessions.deletedAt), isNull(sessions.duplicateOf))),
+  ])
+  const mine = scores.filter(w => w.memberId === memberId)
+  return {
+    ...totals!,
+    perfect: mine.filter(w => w.planned > 0 && w.done >= w.planned).length,
+    streak: longestStreak(mine),
+    wins: wins(scores).get(memberId) ?? 0,
+    points: pointsEarned(mine),
+  }
 }
 
 export async function getHistory(memberId: string) {

@@ -5,8 +5,8 @@ import { cheers, members } from '../db/schema.ts'
 import { addDays, pacificDate } from '../lib/time.ts'
 import { UserError } from './guard.ts'
 
-export const cheerTexts = { cheer: 'You’ve got this!', help: 'Need a hand?' } as const
-export const cheerKind = z.enum(['cheer', 'help'])
+export const cheerTexts = { cheer: 'You’ve got this!', help: 'Need a hand?', race: 'Catch me if you can!' } as const
+export const cheerKind = z.enum(['cheer', 'help', 'race'])
 
 /** Sends one tap of encouragement. The same one counts once a day. */
 export async function sendCheer(fromId: string, toId: string, kind: z.infer<typeof cheerKind>, now: Date) {

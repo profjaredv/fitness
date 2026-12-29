@@ -9,7 +9,7 @@ export function Support({ member }: { member: BoardMember }) {
     <div className="mt-5 space-y-4">
       {member.toConfirm.length > 0 && (
         <section>
-          <h3 className="font-semibold">Did you see it happen?</h3>
+          <h3 className="font-display text-2xl">Did you see it happen?</h3>
           <p className="text-muted">Confirm only workouts that you know {member.name} did.</p>
           <ul className="mt-1 divide-y divide-line">
             {member.toConfirm.map(w => (
@@ -30,10 +30,14 @@ export function Support({ member }: { member: BoardMember }) {
           </ul>
         </section>
       )}
-      <div className="grid grid-cols-2 gap-3">
-        <Cheer to={member.id} kind="cheer" text="You’ve got this!" />
-        <Cheer to={member.id} kind="help" text="Need a hand?" />
-      </div>
+      <section>
+        <h3 className="mb-2 font-display text-2xl">Send {member.name} a message</h3>
+        <div className="grid grid-cols-3 gap-2">
+          <Cheer to={member.id} kind="cheer" text="You’ve got this!" />
+          <Cheer to={member.id} kind="race" text="Catch me if you can!" />
+          <Cheer to={member.id} kind="help" text="Need a hand?" />
+        </div>
+      </section>
     </div>
   )
 }
@@ -43,7 +47,7 @@ function Cheer({ to, kind, text }: { to: string; kind: string; text: string }) {
     <ActionForm action={sendCheerAction} done="Sent.">
       <input type="hidden" name="to" value={to} />
       <input type="hidden" name="kind" value={kind} />
-      <button className={`${secondary} w-full px-2`}>{text}</button>
+      <button className={`${secondary} w-full px-1! py-2 text-sm leading-tight`}>{text}</button>
     </ActionForm>
   )
 }

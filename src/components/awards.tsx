@@ -10,7 +10,7 @@ export function Awards({ member: m }: { member: BoardMember }) {
   return (
     <ul className="mt-4 flex flex-wrap gap-2">
       {m.streak >= 2 && <li className={`${chip} bg-accent text-on-accent`}><AwardIcon name="streak" />{m.streak}-week streak</li>}
-      {m.awards.map(a => <li key={a} className={`${chip} bg-gold text-night`}><AwardIcon name={a} />{labels[a]}</li>)}
+      {m.awards.map(a => <li key={a} className={`${chip} bg-accent text-on-accent`}><AwardIcon name={a} />{labels[a]}</li>)}
       {m.wins > 0 && <li className={`${chip} bg-quiet`}><AwardIcon name="wins" />{m.wins} {m.wins === 1 ? 'win' : 'wins'}</li>}
     </ul>
   )

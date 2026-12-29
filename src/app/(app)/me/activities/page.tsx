@@ -34,7 +34,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
         </Card>
       ))}
       {found.length > show && (
-        <Link href={`/me/activities?show=${show + STEP}`} scroll={false} className={`${secondary} w-full bg-surface`}>Show older</Link>
+        <Link href={`/me/activities?show=${show + STEP}`} scroll={false} className={`${secondary} w-full`}>Show older</Link>
       )}
       <Link href="/me" className="inline-flex min-h-12 items-center font-semibold underline">Back to Me</Link>
     </Page>

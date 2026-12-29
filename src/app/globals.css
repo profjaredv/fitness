@@ -1,57 +1,50 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/gabarito/wght.css';
-@import '@fontsource-variable/figtree/wght.css';
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-600.css';
+@import '@fontsource/barlow/latin-700.css';
+@import '@fontsource/barlow/latin-ext-500.css';
+@import '@fontsource/barlow/latin-ext-700.css';
+@import '@fontsource/barlow-condensed/latin-700-italic.css';
+@import '@fontsource/barlow-condensed/latin-ext-700-italic.css';
 
 :root {
   color-scheme: light dark;
 
-  /* One bright player color per person. The solid always sits behind dark text. The other is for text and lines. */
-  --p1-solid: #4d8dff;
-  --p2-solid: #ff4f9a;
-  --p3-solid: #1fc466;
-  --p4-solid: #ffc41f;
-  --p5-solid: #a97bff;
-  --p6-solid: #1fd0e6;
+  /* One bright color per person. The solid always sits behind dark text. The other is for text and lines. */
+  --p1-solid: #4d9dff;
+  --p2-solid: #ff5c9e;
+  --p3-solid: #2fd27a;
+  --p4-solid: #ffc02e;
+  --p5-solid: #b18aff;
+  --p6-solid: #25d0e6;
   --p1: light-dark(#1f5fd6, var(--p1-solid));
-  --p2: light-dark(#c71c6c, var(--p2-solid));
+  --p2: light-dark(#c71c6c, #ff74ad);
   --p3: light-dark(#0a7a3c, var(--p3-solid));
   --p4: light-dark(#8a5d00, var(--p4-solid));
   --p5: light-dark(#6a3cd6, var(--p5-solid));
   --p6: light-dark(#08718a, var(--p6-solid));
-  --on-solid: #0b0d12;
-  --on-person: light-dark(#ffffff, #0b0d12);
-
-  /* The signed-in person's color glows in the header. The rules below set it. */
-  --mine: var(--accent);
+  --on-solid: #0d0f13;
+  --on-person: light-dark(#ffffff, #0d0f13);
 
   --bottom-nav: calc(4.5rem + env(safe-area-inset-bottom));
 }
 
-/* Near-black headers, bright orange for actions, and gold only for winning. */
+/* Race day under the lights: graphite, one hot orange for action, and the people's colors for everything they do. */
 :root {
-  --night: #0b0d12;
-  --ground: light-dark(#eceef2, #0b0d12);
-  --surface: light-dark(#ffffff, #171a21);
-  --ink: light-dark(#12141a, #f5f6f8);
-  --muted: light-dark(#4f5563, #a9afbd);
-  --line: light-dark(#d7dae1, #333845);
-  --quiet: light-dark(#eef0f4, #262a34);
-  --accent: #ff5c1a;
-  --on-accent: #140a05;
-  --gold: #ffc933;
-  /* Orange for text and outlines. */
-  --me: light-dark(#bb3a00, #ff7d47);
-  --display: 'Gabarito Variable', system-ui, sans-serif;
-  --body: 'Figtree Variable', system-ui, sans-serif;
-  --round: 1.125rem;
+  --night: #0d0f13;
+  --ground: light-dark(#e9ebef, #0d0f13);
+  --surface: light-dark(#ffffff, #181b22);
+  --ink: light-dark(#0d0f13, #f4f6f9);
+  --muted: light-dark(#525968, #a3abba);
+  --line: light-dark(#d3d7df, #323845);
+  --quiet: light-dark(#eef0f4, #242933);
+  --track: #14171d;
+  --accent: #ff5a1f;
+  --on-accent: #0d0f13;
+  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --body: 'Barlow', system-ui, sans-serif;
+  --round: 0.75rem;
 }
-
-:root:has([data-me='p1']) { --mine: var(--p1-solid); }
-:root:has([data-me='p2']) { --mine: var(--p2-solid); }
-:root:has([data-me='p3']) { --mine: var(--p3-solid); }
-:root:has([data-me='p4']) { --mine: var(--p4-solid); }
-:root:has([data-me='p5']) { --mine: var(--p5-solid); }
-:root:has([data-me='p6']) { --mine: var(--p6-solid); }
 
 @theme inline {
   --breakpoint-desk: 75rem;
@@ -62,15 +55,14 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-quiet: var(--quiet);
-  --color-me: var(--me);
+  --color-night: var(--night);
+  --color-track: var(--track);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
   --color-person: var(--person);
   --color-person-solid: var(--person-solid);
   --color-on-person: var(--on-person);
   --color-on-solid: var(--on-solid);
-  --color-gold: var(--gold);
-  --color-night: var(--night);
   --font-display: var(--display);
   --font-body: var(--body);
 }
@@ -86,7 +78,15 @@
     color: var(--ink);
     font-family: var(--body);
     font-size: 1rem;
+    font-weight: 500;
+    /* The display font has one weight and slant, and faked ones would smear it. */
+    font-synthesis: none;
     line-height: 1.45;
+  }
+  .font-display {
+    font-style: italic;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
   button {
     cursor: pointer;
@@ -103,25 +103,65 @@
   }
 }
 
-/* Dark areas with light text, in light mode too. */
-.band {
-  background:
-    radial-gradient(90% 150% at 100% 0%, color-mix(in srgb, var(--mine) 42%, transparent), transparent 70%),
-    var(--night);
+/* A page does not scroll behind an open panel. */
+:root:has(dialog[open]) {
+  overflow: hidden;
+}
+
+@utility press {
+  transition: transform 0.1s, filter 0.1s;
+  &:hover {
+    filter: brightness(0.96);
+  }
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+/* The dark top of every screen, with a route map behind the title. */
+.masthead {
+  position: relative;
+  /* Not hidden, which would stop the Save button from sticking. */
+  overflow: clip;
+  background: var(--night);
   color: #ffffff;
 }
-.arena {
+
+/* The race. Each runner starts at the line and runs to their score. */
+.track {
   color-scheme: dark;
-  /* Set here because the page's own ink and muted text are already dark in light mode. */
-  --ink: #f5f6f8;
-  --muted: #a9afbd;
-  background: #14171f;
-  color: var(--ink);
+  --ink: #ffffff;
+  --muted: #a3abba;
+  background: var(--track);
+  color: #ffffff;
 }
-.band > nav :focus-visible,
-.band > div > nav :focus-visible {
-  outline-color: #ffffff;
+.finish {
+  background: repeating-conic-gradient(#ffffff 0 25%, #0d0f13 0 50%) 0 0 / 0.5rem 0.5rem;
 }
+.runner {
+  left: calc(var(--at) * (100% - 2.75rem));
+  animation: run 1.4s cubic-bezier(0.3, 0.1, 0.2, 1) backwards;
+  animation-delay: var(--wait, 0s);
+}
+.trail {
+  width: calc(var(--at) * (100% - 2.75rem) + 1.375rem);
+  animation: trail 1.4s cubic-bezier(0.3, 0.1, 0.2, 1) backwards;
+  animation-delay: var(--wait, 0s);
+}
+@keyframes run { from { left: 0; } }
+@keyframes trail { from { width: 1.375rem; } }
+
+.pop {
+  animation: pop 0.3s ease-out backwards;
+}
+@keyframes pop { from { transform: translateY(0.75rem); opacity: 0; } }
+
+/* A gauge fills up to its value. */
+.gauge {
+  stroke-dasharray: var(--at) 1;
+  animation: gauge 1.2s cubic-bezier(0.3, 0.1, 0.2, 1) backwards;
+}
+@keyframes gauge { from { stroke-dasharray: 0 1; } }
 
 /* Diagonal lines mark an excused day, so it does not rely on color. */
 @utility hatch {
@@ -143,7 +183,7 @@
   }
 }
 
-/* The Log screen slides up from the bottom, unless the person prefers less motion. */
+/* Panels slide up from the bottom, unless the person prefers less motion. */
 .sheet {
   animation: sheet 0.25s ease-out;
 }

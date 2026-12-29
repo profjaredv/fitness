@@ -37,7 +37,7 @@ function Squares({ days, dates, today }: { days: DayState[]; dates: string[]; to
         <span key={i}>
           <DayLetter letter={letters[i]!} today={dates[i] === today} />
           <span
-            className={`flex aspect-[4/5] max-h-20 w-full flex-col items-center justify-between rounded-lg py-1 ${
+            className={`flex aspect-[4/5] max-h-20 w-full flex-col items-center justify-between rounded-xl py-1 ${
               state === 'rest' ? 'bg-quiet' : state === 'done' ? '' : 'border-2 border-person'
             } ${state === 'missed' ? 'border-dashed' : ''} ${fill[state]}`}
           >
