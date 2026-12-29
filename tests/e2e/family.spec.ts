@@ -328,6 +328,15 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
      values ($1, 'tonal', 'a1', 'tonal', 'Upper Body', now(), 40, true, $2)`,
     [rows[0].id, JSON.stringify(details)],
   )
+  const report = {
+    received: 2, added: 1, unreadable: 0, field: null, newest: { title: 'Treadmill', at: new Date().toISOString() },
+    tooShort: [{ title: 'Run', at: new Date().toISOString(), minutes: 6 }],
+  }
+  await db.query(
+    `insert into google_connections (member_id, encrypted_refresh_token, key_version, last_synced_at, last_attempt_at, last_report)
+     values ($1, 'not-a-token', 1, now(), now(), $2)`,
+    [rows[0].id, JSON.stringify(report)],
+  )
   await db.end()
 
   await nadia.goto('/today')
@@ -356,6 +365,8 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
   await admin.goto('/board')
   await expect(admin.getByRole('region', { name: 'Pounds lifted' })).toContainText('9,000')
   await expect(admin.getByRole('region', { name: 'Pounds lifted' })).not.toContainText('Nadia')
+  await nadia.goto('/me/google')
+  await expect(nadia.getByText('The newest is Treadmill')).toBeVisible()
   await nadia.goto('/me/tonal')
   await expect(nadia.getByRole('button', { name: 'Sync now' })).toBeVisible()
   await expect(nadia.getByText('Last synced')).toBeVisible()

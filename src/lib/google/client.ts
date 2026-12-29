@@ -66,7 +66,7 @@ const failure = z.object({ error: z.string().regex(/^[a-z_]{1,40}$/) })
 
 /** Zod drops every field that is not named here, such as calories. Heart rate and GPS are used once and not saved. */
 const exercise = z.object({
-  name: z.string().regex(/^users\/[^/]+\/dataTypes\/exercise\/dataPoints\/[\w.~:=-]{1,200}$/),
+  name: z.string().regex(/^users\/[^/]+\/dataTypes\/exercise\/dataPoints\/[^/]{1,200}$/),
   dataSource: z
     .object({
       recordingMethod: z.string().optional(),
@@ -88,7 +88,7 @@ const exercise = z.object({
   }),
 })
 export type GoogleExercise = z.infer<typeof exercise>
-const list = z.object({ dataPoints: z.array(exercise).optional(), nextPageToken: z.string().optional() })
+const list = z.object({ dataPoints: z.array(z.unknown()).optional(), nextPageToken: z.string().optional() })
 
 async function send(step: string, url: string, init: RequestInit) {
   try {
@@ -139,9 +139,14 @@ export async function revoke(refreshToken: string) {
   await send('revoke', REVOKE_URL, { method: 'POST', body: new URLSearchParams({ token: refreshToken }) })
 }
 
+type Exercises = { points: GoogleExercise[]; unreadable: number; field: string | null }
+
+/** The field that was wrong. Names come from our own schema, never from the answer. */
+const wrongField = (error: z.ZodError) => error.issues[0]?.path.filter(p => typeof p === 'string').join('.') || null
+
 /** Every exercise that started on or after a date, in the person's own time zone. */
-export async function getExercises(since: string, accessToken: string): Promise<GoogleExercise[]> {
-  const found: GoogleExercise[] = []
+export async function getExercises(since: string, accessToken: string): Promise<Exercises> {
+  const found: Exercises = { points: [], unreadable: 0, field: null }
   let pageToken = ''
   for (let page = 0; page < MAX_PAGES; page++) {
     const url = new URL(EXERCISE_URL)
@@ -152,12 +157,16 @@ export async function getExercises(since: string, accessToken: string): Promise<
     if (res.status === 401) throw new GoogleError('rejected', 'workouts: 401')
     if (!res.ok) throw new GoogleError(res.status >= 500 ? 'unavailable' : 'refused', `workouts: ${res.status}`)
     const parsed = list.safeParse(await res.json().catch(() => null))
-    if (!parsed.success) {
-      // Names come from our own schema, never from the answer.
-      const field = parsed.error.issues[0]?.path.filter(p => typeof p === 'string').join('.')
-      throw new GoogleError('changed', `workouts: unexpected answer${field ? ` in ${field}` : ''}`)
+    if (!parsed.success) throw new GoogleError('changed', 'workouts: unexpected answer')
+    for (const data of parsed.data.dataPoints ?? []) {
+      // One strange record must not hide the others.
+      const point = exercise.safeParse(data)
+      if (point.success) found.points.push(point.data)
+      else {
+        found.unreadable++
+        found.field ??= wrongField(point.error)
+      }
     }
-    found.push(...(parsed.data.dataPoints ?? []))
     pageToken = parsed.data.nextPageToken ?? ''
     if (!pageToken) return found
   }

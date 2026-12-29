@@ -47,6 +47,17 @@ export type WorkoutDetails = {
   } | null
 } | null
 
+/** What Google sent in the last sync, so that the person can see why a workout is missing. Only they see it. */
+export type GoogleReport = {
+  received: number
+  added: number
+  /** Records that did not have the expected shape, and the first field that was wrong. */
+  unreadable: number
+  field: string | null
+  newest: { title: string; at: string } | null
+  tooShort: { title: string; at: string; minutes: number }[]
+}
+
 export const activityKind = pgEnum('activity_kind', ['tonal', 'run', 'other'])
 export const planSource = pgEnum('plan_source', ['tonal', 'manual'])
 export const planStatus = pgEnum('plan_status', ['active', 'finished', 'archived'])
@@ -107,6 +118,7 @@ export const googleConnections = pgTable('google_connections', {
   lastAttemptAt: utc('last_attempt_at'),
   // Our own short summary of the last problem. Never holds Google's text.
   lastError: text('last_error'),
+  lastReport: jsonb('last_report').$type<GoogleReport>(),
 })
 
 /** One row per try, removed after a success. Limits password guessing to 5 failures an hour. */

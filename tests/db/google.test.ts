@@ -142,6 +142,16 @@ describe('syncing', () => {
     expect(text).not.toMatch(/\b(151|400)\b|private|calories|heart/i)
   })
 
+  it('says what Google sent, and one strange record does not hide the others', async () => {
+    await connect()
+    points = [exercise('ok', WEEK, '07:00', 40), exercise('short', WEEK, '12:00', 5), { name: 'odd', exercise: 'private' }]
+    await syncGoogleNow(nadia, now)
+    expect(await rows()).toHaveLength(1)
+    expect((await getGoogleConnection(nadia))?.report).toMatchObject({
+      received: 2, added: 1, unreadable: 1, newest: { title: 'Run' }, tooShort: [{ minutes: 5 }],
+    })
+  })
+
   it('waits between syncs, and opening the app syncs at most once an hour', async () => {
     await syncGoogleIfStale(nadia, now)
     expect(calls).toEqual([])

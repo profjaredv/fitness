@@ -22,10 +22,12 @@ it.each([
 it('uses active minutes and miles, and skips short workouts and walks', () => {
   const run = toGoogleWorkout(point({ activeDuration: '2400.5s', metricsSummary: { distanceMillimeters: 8046720 } }))
   expect(run).toMatchObject({ externalId: 'run-1', kind: 'run', minutes: 40, distance: 5, verified: true, walk: false })
-  expect(toGoogleWorkout(point({ activeDuration: '500s' }))).toBeNull()
-  expect(toGoogleWorkout(point({ exerciseType: 'WALKING', activeDuration: '1100s' }))).toBeNull()
+  expect(toGoogleWorkout(point({ activeDuration: '500s' })).tooShort).toBe(true)
+  expect(toGoogleWorkout(point({ activeDuration: '0s' }))).toMatchObject({ minutes: 45, tooShort: false })
+  expect(toGoogleWorkout(point({ exerciseType: 'TREADMILL', activeDuration: '0s' })).kind).toBe('run')
+  expect(toGoogleWorkout(point({ exerciseType: 'WALKING', activeDuration: '1100s' })).tooShort).toBe(true)
   expect(toGoogleWorkout(point({ exerciseType: 'DOG_WALKING' }))).toMatchObject({ kind: 'other', walk: true })
-  expect(toGoogleWorkout(point({ exerciseType: 'STRENGTH_TRAINING' }, { application: { packageName: 'com.tonal.app' } }))?.kind).toBe('tonal')
+  expect(toGoogleWorkout(point({ exerciseType: 'STRENGTH_TRAINING' }, { application: { packageName: 'com.tonal.app' } })).kind).toBe('tonal')
 })
 
 it('counts only verified or confirmed workouts from the chosen Monday on', () => {

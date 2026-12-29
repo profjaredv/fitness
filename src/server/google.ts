@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { and, asc, eq, isNotNull, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, eq, isNull, lte, or } from 'drizzle-orm'
 import { getDb } from '../db/index.ts'
-import { googleConnections, jobRuns, members, sessions } from '../db/schema.ts'
+import { googleConnections, type GoogleReport, jobRuns, members, sessions } from '../db/schema.ts'
 import {
   consentUrl, exchangeCode, getExercises, GoogleError, type GoogleExercise, hasGoogleSettings, refresh, revoke,
 } from '../lib/google/client.ts'
@@ -43,15 +43,16 @@ export function wasMeasured({ dataSource, exercise: e }: GoogleExercise) {
   return e.exerciseMetadata?.hasGps === true || Number(e.metricsSummary?.averageHeartRateBeatsPerMinute ?? 0) > 0
 }
 
-/** Turns a Google exercise into a workout, or into null when it is too short to count. */
+/** Turns a Google exercise into a workout. `tooShort` ones do not count. */
 export function toGoogleWorkout(point: GoogleExercise) {
   const e = point.exercise
   const startedAt = new Date(e.interval.startTime)
   const elapsed = (Date.parse(e.interval.endTime) - startedAt.getTime()) / 1000
-  const seconds = e.activeDuration ? Math.min(parseFloat(e.activeDuration), elapsed) : elapsed
+  // Some apps send 0 active seconds, which means that they did not measure it.
+  const active = parseFloat(e.activeDuration ?? '0')
+  const seconds = active > 0 ? Math.min(active, elapsed) : elapsed
   const minutes = Math.min(600, Math.round(seconds / 60))
   const walk = e.exerciseType.includes('WALK')
-  if (minutes < (walk ? MIN_WALK_MINUTES : MIN_MINUTES)) return null
   const fromTonal = /tonal/i.test(point.dataSource?.application?.packageName ?? '')
   const miles = Math.round(((e.metricsSummary?.distanceMillimeters ?? 0) / 1_609_344) * 100) / 100
   return {
@@ -63,6 +64,7 @@ export function toGoogleWorkout(point: GoogleExercise) {
     distance: miles > 0 && miles <= 500 ? miles : null,
     verified: wasMeasured(point),
     walk,
+    tooShort: minutes < (walk ? MIN_WALK_MINUTES : MIN_MINUTES),
   }
 }
 
@@ -84,7 +86,7 @@ export async function connectGoogle(memberId: string, code: string, verifier: st
   const { sealed, keyVersion } = sealToken(await exchangeCode(code, verifier), memberId, 'google')
   const fresh = {
     encryptedRefreshToken: sealed, keyVersion, connectedAt: now, status: 'connected' as const,
-    syncingSince: null, lastAttemptAt: null, lastError: null,
+    syncingSince: null, lastAttemptAt: null, lastError: null, lastReport: null,
   }
   await asMember(memberId, tx =>
     tx
@@ -111,7 +113,9 @@ export async function getGoogleConnection(memberId: string) {
     .select({
       status: googleConnections.status,
       lastSyncedAt: googleConnections.lastSyncedAt,
-      failed: isNotNull(googleConnections.lastError).mapWith(Boolean),
+      // Safe to show: it holds only our own words, a status number, and a short code.
+      error: googleConnections.lastError,
+      report: googleConnections.lastReport,
     })
     .from(googleConnections)
     .where(eq(googleConnections.memberId, memberId))
@@ -156,16 +160,17 @@ async function syncClaimed(connection: Connection, now: Date) {
 
   const since = new Date(now.getTime() - DAYS * 24 * 60 * MINUTE)
   // The filter uses the person's own time zone, so ask for a day more than needed.
-  const points = await getExercises(addDays(pacificDate(since), -1), accessToken)
-  const workouts = points
+  const { points, unreadable, field } = await getExercises(addDays(pacificDate(since), -1), accessToken)
+  const recent = points
     .map(toGoogleWorkout)
-    .filter(w => w !== null)
     .filter(w => w.startedAt >= since && w.startedAt <= now)
     .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
+  const workouts = recent.filter(w => !w.tooShort)
 
   let added = 0
   await save(async tx => {
-    for (const { walk, ...workout } of workouts) {
+    for (const { walk, externalId, kind, title, startedAt, minutes, distance, verified: measured } of workouts) {
+      const workout = { externalId, kind, title, startedAt, minutes, distance, verified: measured }
       const [saved] = await tx
         .select()
         .from(sessions)
@@ -179,9 +184,8 @@ async function syncClaimed(connection: Connection, now: Date) {
       if (saved?.deletedAt) continue
       const open = now < lockTime(weekStartOf(pacificDate(saved?.startedAt ?? workout.startedAt)))
       if (saved) {
-        const { title, minutes, startedAt, distance } = workout
         // A workout that the person split from a measured one stays unverified.
-        const verified = saved.countsSeparately ? saved.verified : workout.verified
+        const verified = saved.countsSeparately ? saved.verified : measured
         const changed =
           saved.title !== title || saved.minutes !== minutes || saved.startedAt.getTime() !== startedAt.getTime() ||
           saved.distance !== distance || saved.verified !== verified
@@ -202,7 +206,17 @@ async function syncClaimed(connection: Connection, now: Date) {
       if (open) await autoMatch(tx, counted)
     }
   })
-  return added
+  const label = (w: (typeof recent)[number]) => ({ title: w.title, at: w.startedAt.toISOString() })
+  const newest = recent.at(-1)
+  const report: GoogleReport = {
+    received: recent.length,
+    added,
+    unreadable,
+    field,
+    newest: newest ? label(newest) : null,
+    tooShort: recent.filter(w => w.tooShort).slice(-5).map(w => ({ ...label(w), minutes: w.minutes })),
+  }
+  return report
 }
 
 /** Runs a claimed sync and records how it went. Unexpected errors are reduced to their kind. */
@@ -214,9 +228,9 @@ async function runClaimed(connection: Connection, now: Date): Promise<{ added: n
   const finish = (set: Partial<typeof googleConnections.$inferInsert>) =>
     getDb().update(googleConnections).set({ syncingSince: null, ...set }).where(mine)
   try {
-    const added = await syncClaimed(connection, now)
-    await finish({ lastSyncedAt: now, lastError: null })
-    return { added }
+    const lastReport = await syncClaimed(connection, now)
+    await finish({ lastSyncedAt: now, lastError: null, lastReport })
+    return { added: lastReport.added }
   } catch (error) {
     if (error instanceof Stopped) return { added: 0 }
     const known = error instanceof GoogleError ? error : null

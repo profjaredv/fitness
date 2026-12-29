@@ -43,6 +43,13 @@
       "when": 1798508782123,
       "tag": "0005_verified_workouts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798520846302,
+      "tag": "0006_google_report",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { Card, Page, primary, secondary } from '@/components/ui'
 import { longDate, pacificDate, pacificTime } from '@/lib/time'
 import { getGoogleConnection, googleReady } from '@/server/google'
 import { requireMember } from '@/server/viewer'
+import type { GoogleReport } from '@/db/schema'
 
 export const metadata: Metadata = { title: 'Google Health' }
 
@@ -14,6 +15,39 @@ const problems: Record<string, string> = {
   denied: 'Google Health was not connected, because the permission was not given.',
   permission: 'Tick the box for activity and fitness data on Google’s screen, then try again.',
   failed: 'Google did not finish the connection. Try again later.',
+}
+
+const when = (at: string) => `${longDate(pacificDate(new Date(at)))} at ${pacificTime(new Date(at))}`
+
+/** Shows what Google sent, so that a missing workout can be traced. */
+function Report({ report: r }: { report: GoogleReport }) {
+  return (
+    <Card title="What Google sent last time">
+      <p>
+        {r.received === 0
+          ? 'No workouts from the last 14 days.'
+          : `${r.received} ${r.received === 1 ? 'workout' : 'workouts'} from the last 14 days, ${r.added} new.`}
+      </p>
+      {r.newest && <p className="mt-2">The newest is {r.newest.title}, {when(r.newest.at)}.</p>}
+      {r.tooShort.length > 0 && (
+        <>
+          <p className="mt-2 font-semibold">Left out because they are too short:</p>
+          <ul className="list-disc pl-5">
+            {r.tooShort.map(w => <li key={w.at}>{w.title}, {when(w.at)}, {w.minutes} min</li>)}
+          </ul>
+        </>
+      )}
+      {r.unreadable > 0 && (
+        <p className="mt-2 font-semibold">
+          {r.unreadable} could not be read{r.field && ` because of ${r.field}`}. Tell the admin.
+        </p>
+      )}
+      <p className="mt-2 text-muted">
+        If a workout shows in the Google Health app but not here, Google has not shared it with the board yet. Open the
+        Google Health app, wait a few minutes, and sync again.
+      </p>
+    </Card>
+  )
 }
 
 export default async function GooglePage({ searchParams }: { searchParams: Promise<{ problem?: string }> }) {
@@ -39,7 +73,11 @@ export default async function GooglePage({ searchParams }: { searchParams: Promi
                   ? `Last synced ${longDate(pacificDate(connection.lastSyncedAt))} at ${pacificTime(connection.lastSyncedAt)} Pacific.`
                   : 'Not synced yet.'}
               </p>
-              {connection.failed && <p className="mt-2 font-semibold">The last sync did not finish. Your saved workouts are safe.</p>}
+              {connection.error && (
+                <p className="mt-2 font-semibold">
+                  The last sync did not finish. Your saved workouts are safe. It stopped at {connection.error}.
+                </p>
+              )}
             </>
           ) : (
             <p>Google ended the connection. Connect again to keep your workouts verified.</p>
@@ -56,6 +94,8 @@ export default async function GooglePage({ searchParams }: { searchParams: Promi
           </div>
         </Card>
       )}
+
+      {connected && connection.report && <Report report={connection.report} />}
 
       {!connected && (
         <Card title={connection ? undefined : 'Connect your account'}>
