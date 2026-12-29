@@ -137,7 +137,9 @@ describe('syncing', () => {
     const saved = await rows()
     expect(saved).toHaveLength(30)
     expect(saved.every(s => s.verified)).toBe(true)
-    expect(JSON.stringify(saved)).not.toMatch(/151|400|private/)
+    // Random IDs can hold any digits, so leave them out of the search.
+    const text = JSON.stringify(saved.map(s => ({ ...s, id: null, memberId: null })))
+    expect(text).not.toMatch(/\b(151|400)\b|private|calories|heart/i)
   })
 
   it('waits between syncs, and opening the app syncs at most once an hour', async () => {

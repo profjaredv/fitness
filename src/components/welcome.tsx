@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 /** The full-color screen for people who are not signed in. */
 export function Welcome({ children }: { children: React.ReactNode }) {
   return (
@@ -10,6 +12,10 @@ export function Welcome({ children }: { children: React.ReactNode }) {
         </div>
         <h1 className="mb-6 font-display text-5xl leading-none font-extrabold">Family Training Board</h1>
         <div className="text-ink">{children}</div>
+        <p className="mt-5">
+          A private board where our family shares workout plans and progress.{' '}
+          <Link href="/privacy" className="inline-block py-3 font-semibold underline">Privacy</Link>
+        </p>
       </div>
     </main>
   )

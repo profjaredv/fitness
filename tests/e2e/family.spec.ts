@@ -49,6 +49,14 @@ test('every screen sends a signed-out visitor to sign in', async ({ page, reques
     await expect(page, path).toHaveURL(/\/sign-in$/)
   }
   expect(await (await request.get('/api/auth/get-session')).json()).toBeNull()
+  // Google links to this page, so it has to open without signing in.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: 'Privacy' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: 'test-results/shots/privacy-390.png', fullPage: true })
+  await page.goto('/sign-in')
+  await page.screenshot({ path: 'test-results/shots/sign-in-390.png' })
 })
 
 test('an address that is not invited looks the same and gets no email', async ({ page, request }) => {
