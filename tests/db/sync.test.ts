@@ -7,7 +7,7 @@ import { pacificInstant } from '@/lib/time'
 import { openToken, sealToken } from '@/lib/tonal/token-box'
 import { addMember } from '@/server/members'
 import { createPlan, followProgram, getProgramUpdates } from '@/server/plans'
-import { dismissProgram, dueSync, getNewProgram, runDueSync, syncEveryone, syncNow } from '@/server/sync'
+import { dismissProgram, dueSync, getNewProgram, getProgramReport, runDueSync, syncEveryone, syncNow } from '@/server/sync'
 import { disconnectTonal, setTonalEnabled } from '@/server/tonal'
 import { closeDueWeeks, getOwnWeek } from '@/server/weeks'
 import { getUnrated, getWorkout, logWorkout, matchToday, setMatch, splitCopy, updateWorkout } from '@/server/workouts'
@@ -391,6 +391,37 @@ describe('the Tonal program', () => {
     await followProgram(nadia, id, now)
     expect((await getOwnWeek(nadia, WEEK, now)).planned.map(p => p.title)).toEqual(['Push Power', 'Leg Day'])
     expect(await getProgramUpdates(nadia, now)).toEqual([])
+  })
+
+  it('replaces the plan name with the workout names once Tonal sends them', async () => {
+    activities['tonal-n'] = [activity('a1', WEEK)]
+    await syncEveryone(now, fast)
+    const found = await getNewProgram(nadia, now)
+    // Made on Wednesday, so Monday's workout is already over.
+    await createPlan(nadia, {
+      name: 'Strong Start', kind: 'tonal', startDate: found!.startDate, weeks: 4,
+      days: [1, 4].map(weekday => ({ weekday, title: 'Strong Start', minutes: null })),
+    }, now, found)
+    const names = async () => (await getOwnWeek(nadia, WEEK, now)).planned.map(p => p.title)
+    expect(await names()).toEqual(['Strong Start'])
+    expect(await getProgramReport(nadia, now)).toMatchObject({ count: 0, names: [] })
+    // Sync now asks again right away.
+    override = path => (path === '/programs/prog-1' ? [200, full] : undefined)
+    await syncNow(nadia, later(30), fast)
+    expect(await names()).toEqual(['Leg Day'])
+    expect(await getProgramReport(nadia, now)).toMatchObject({ name: 'Strong Start', names: ['Push Power', 'Leg Day'] })
+    expect(await getProgramUpdates(nadia, now)).toEqual([])
+  })
+
+  it('connects a plan typed in by hand, and leaves names that the person chose', async () => {
+    const days = (title: string) => [1, 3].map(weekday => ({ weekday, title, minutes: null }))
+    await plan(nadia, [], { name: 'strong start', startDate: '2026-06-01', days: [...days('strong start'), { weekday: 5, title: 'Arms', minutes: 20 }] })
+    override = path => (path === '/programs/prog-1' ? [200, full] : undefined)
+    activities['tonal-n'] = [activity('a1', WEEK)]
+    await syncEveryone(now, fast)
+    // Monday was done, so it takes the name of the workout itself.
+    expect((await getOwnWeek(nadia, WEEK, now)).planned.map(p => p.title)).toEqual(['Upper Body', 'Leg Day', 'Arms'])
+    expect(await getNewProgram(nadia, now)).toBeNull()
   })
 
   it('stops for everyone when Tonal refuses the program', async () => {

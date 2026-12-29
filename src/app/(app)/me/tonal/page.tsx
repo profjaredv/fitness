@@ -6,6 +6,7 @@ import { TonalForm } from '@/components/tonal-form'
 import { Card, Page, secondary } from '@/components/ui'
 import { hasTokenKey } from '@/lib/tonal/token-box'
 import { longDate, pacificDate, pacificTime } from '@/lib/time'
+import { getProgramReport } from '@/server/sync'
 import { getTonalConnection, getTonalSettings } from '@/server/tonal'
 import { requireMember } from '@/server/viewer'
 
@@ -13,7 +14,10 @@ export const metadata: Metadata = { title: 'Tonal' }
 
 export default async function TonalPage() {
   const member = await requireMember()
-  const [connection, settings] = await Promise.all([getTonalConnection(member.id), getTonalSettings(new Date())])
+  const now = new Date()
+  const [connection, settings, program] = await Promise.all([
+    getTonalConnection(member.id), getTonalSettings(now), getProgramReport(member.id, now),
+  ])
   const ready = settings.enabled && hasTokenKey()
 
   return (
@@ -45,6 +49,24 @@ export default async function TonalPage() {
           </div>
           {connection.status === 'connected' && ready && (
             <p className="mt-3 text-muted">A sync can take a minute. It reads your last 14 days, once every 15 minutes at most.</p>
+          )}
+        </Card>
+      )}
+
+      {connection?.status === 'connected' && (
+        <Card title="Your program">
+          {!program ? (
+            <p>No program found in your last 14 days of Tonal workouts. Finish one of its workouts, then sync.</p>
+          ) : (
+            <>
+              <p><b>{program.name}</b>{program.week && `, week ${program.week}`}</p>
+              <p className="mt-1 text-muted">
+                {program.count > 0
+                  ? `The board has the names of ${program.count} workouts and puts them on your plan.`
+                  : 'Tonal has not sent the workout names yet. Sync now to ask again. Until then, each session gets its name when you finish it.'}
+              </p>
+              {program.names.length > 0 && <ul className="mt-2 list-disc pl-5">{program.names.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+            </>
           )}
         </Card>
       )}

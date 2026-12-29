@@ -8,7 +8,7 @@ import { Card, Field, input, kinds, Page, primary, secondary } from '@/component
 import { WeekNav } from '@/components/week-nav'
 import { addDays, confirmDeadline, dayName, isDate, pacificDate, shortDate, weekDates, weeksBetween, weekStartOf } from '@/lib/time'
 import { getPlans, getProgramUpdates, passesLeft } from '@/server/plans'
-import { getNewProgram } from '@/server/sync'
+import { getNewProgram, refreshNames } from '@/server/sync'
 import { requireMember } from '@/server/viewer'
 import { getOwnWeek } from '@/server/weeks'
 
@@ -23,6 +23,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const start = typeof asked === 'string' && isDate(asked) ? weekStartOf(asked) : current
   const dates = weekDates(start)
 
+  await refreshNames(member.id, now)
   const [week, plans, program, updates, ...passes] = await Promise.all([
     getOwnWeek(member.id, start, now),
     getPlans(member.id),

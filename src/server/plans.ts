@@ -1,7 +1,7 @@
 import { and, asc, count, eq, gte, inArray, lt, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb, type Tx } from '../db/index.ts'
-import { planDays, plannedSessions, plans, tonalPrograms, weekCommitments } from '../db/schema.ts'
+import { planDays, plannedSessions, plans, sessions, tonalPrograms, weekCommitments } from '../db/schema.ts'
 import { type ProgramWorkout, workoutsIn } from '../lib/program.ts'
 import { PASSES_PER_MONTH } from '../lib/scoring.ts'
 import {
@@ -119,6 +119,70 @@ export async function getProgramUpdates(memberId: string, now: Date) {
   return rows.filter(p => p.schedule.length > 0 && !over(p)).map(({ id, name }) => ({ id, name }))
 }
 
+type Row = typeof plannedSessions.$inferSelect
+
+/** Pairs each session of a plan with the program's workout for it: the first session of a week gets the first workout. */
+async function pairWorkouts(tx: Tx, planId: string, startDate: DateString, schedule: ProgramWorkout[]) {
+  const rows: Row[] = await tx
+    .select()
+    .from(plannedSessions)
+    .where(eq(plannedSessions.planId, planId))
+    .orderBy(asc(plannedSessions.date), asc(plannedSessions.id))
+  const perWeek = (await tx.select({ id: planDays.id }).from(planDays).where(eq(planDays.planId, planId))).length
+  const weeks = Map.groupBy(rows, r => weekStartOf(r.date))
+  return [...weeks].flatMap(([week, own], n) => {
+    // A plan made midweek has no sessions for the days that were already over, so its first week starts partway.
+    const skipped = n === 0 ? Math.max(0, perWeek - own.length) : 0
+    const workouts = workoutsIn(schedule, weeksBetween(startDate, week) + 1)
+    return own.map((row, i) => ({ row, workout: workouts[i + skipped] }))
+  })
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/**
+ * Replaces the plan's name with the workout's own name on sessions that were never given another one. A finished
+ * session takes the name of the workout that was done. `current` connects a plan that was typed in by hand to the
+ * same program on Tonal. Only names and minutes change, so scores stay the same.
+ */
+export function nameSessions(memberId: string, current: { id: string; name: string; startDate: DateString } | null) {
+  return asMember(memberId, async tx => {
+    const active = await tx
+      .select()
+      .from(plans)
+      .where(and(eq(plans.memberId, memberId), eq(plans.kind, 'tonal'), eq(plans.status, 'active')))
+    for (const plan of active) {
+      let programId = plan.tonalProgramId
+      if (!programId && current && same(plan.name, current.name) && weekStartOf(plan.startDate) === current.startDate) {
+        programId = current.id
+        await tx.update(plans).set({ tonalProgramId: programId }).where(eq(plans.id, plan.id))
+      }
+      const [program] = programId ? await tx.select().from(tonalPrograms).where(eq(tonalPrograms.id, programId)) : []
+      const schedule = program?.schedule ?? []
+      let kept = 0
+      for (const { row, workout } of await pairWorkouts(tx, plan.id, plan.startDate, schedule)) {
+        if (!same(row.title, plan.name)) {
+          if (row.status === 'planned') kept++
+          continue
+        }
+        const [done] = row.sessionId
+          ? await tx.select({ title: sessions.title, source: sessions.source }).from(sessions).where(eq(sessions.id, row.sessionId))
+          : []
+        const title = done?.source === 'tonal' ? done.title : workout?.title
+        if (!title || title === row.title) continue
+        await tx
+          .update(plannedSessions)
+          .set({ title, targetMinutes: row.targetMinutes ?? workout?.minutes ?? null })
+          .where(eq(plannedSessions.id, row.id))
+      }
+      // Someone who named their own sessions is still asked before those change.
+      if (schedule.length > 0 && kept === 0 && !plan.followsProgram) {
+        await tx.update(plans).set({ followsProgram: true }).where(eq(plans.id, plan.id))
+      }
+    }
+  })
+}
+
 /** Gives a plan's coming sessions the names and minutes of the program's workouts. Days and counts stay the same. */
 export function followProgram(memberId: string, planId: string, now: Date) {
   return asMember(memberId, async tx => {
@@ -128,17 +192,7 @@ export function followProgram(memberId: string, planId: string, now: Date) {
       .innerJoin(tonalPrograms, eq(plans.tonalProgramId, tonalPrograms.id))
       .where(and(eq(plans.id, planId), eq(plans.memberId, memberId), eq(plans.status, 'active')))
     if (!plan || plan.schedule.length === 0) throw new UserError('That program was not found.')
-    const rows = await tx
-      .select()
-      .from(plannedSessions)
-      .where(and(eq(plannedSessions.planId, planId), eq(plannedSessions.memberId, memberId)))
-      .orderBy(asc(plannedSessions.date), asc(plannedSessions.id))
-    const seen = new Map<string, number>()
-    for (const row of rows) {
-      const week = weekStartOf(row.date)
-      const i = seen.get(week) ?? 0
-      seen.set(week, i + 1)
-      const workout = workoutsIn(plan.schedule, weeksBetween(plan.startDate, week) + 1)[i]
+    for (const { row, workout } of await pairWorkouts(tx, planId, plan.startDate, plan.schedule)) {
       if (!workout || row.status !== 'planned' || row.date < pacificDate(now)) continue
       await tx
         .update(plannedSessions)
