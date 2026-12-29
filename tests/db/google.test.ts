@@ -146,9 +146,9 @@ describe('syncing', () => {
     await connect()
     points = [exercise('ok', WEEK, '07:00', 40), exercise('short', WEEK, '12:00', 5), { name: 'odd', exercise: 'private' }]
     await syncGoogleNow(nadia, now)
-    expect(await rows()).toHaveLength(1)
+    expect(await rows()).toHaveLength(2)
     expect((await getGoogleConnection(nadia))?.report).toMatchObject({
-      received: 2, added: 1, unreadable: 1, newest: { title: 'Run' }, tooShort: [{ minutes: 5 }],
+      received: 2, added: 2, unreadable: 1, newest: { title: 'Run' },
     })
   })
 

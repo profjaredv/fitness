@@ -188,7 +188,7 @@ This is an official Google API. It verifies workouts from iPhones (through Apple
 - Sync nightly with Tonal, when the person taps "Sync now", and when they open Today and the last sync is over an hour old.
 - Save the name, start, minutes, distance, and whether a device measured it. Do not save heart rate, GPS, or calories.
 - **Measured** means Google's recording method is not manual. When the method is unknown, the workout needs a heart rate or a GPS track.
-- Leave out workouts under 10 minutes and walks under 20. A walk counts only toward a planned walk.
+- Save workouts of every length. A walk counts only toward a planned walk.
 
 ## 8. Plans and logging
 

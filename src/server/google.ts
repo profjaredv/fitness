@@ -17,9 +17,6 @@ const LEASE = 10 * MINUTE
 const SYNC_NOW_EVERY = 5 * MINUTE
 /** Opening the app brings in new workouts when the last sync is older than this. */
 const STALE = 60 * MINUTE
-const MIN_MINUTES = 10
-/** Watches record short walks all day. Only longer ones count as workouts. */
-const MIN_WALK_MINUTES = 20
 
 const runs = new Set([
   'RUNNING', 'TRAIL_RUN', 'TRACK_RUN', 'TREADMILL', 'INCLINE_RUN', 'STROLLER_RUN', 'ULTRA_RUNNING', 'SKYRUNNING',
@@ -43,7 +40,7 @@ export function wasMeasured({ dataSource, exercise: e }: GoogleExercise) {
   return e.exerciseMetadata?.hasGps === true || Number(e.metricsSummary?.averageHeartRateBeatsPerMinute ?? 0) > 0
 }
 
-/** Turns a Google exercise into a workout. `tooShort` ones do not count. */
+/** Turns a Google exercise into a workout. Every length counts. */
 export function toGoogleWorkout(point: GoogleExercise) {
   const e = point.exercise
   const startedAt = new Date(e.interval.startTime)
@@ -51,7 +48,7 @@ export function toGoogleWorkout(point: GoogleExercise) {
   // Some apps send 0 active seconds, which means that they did not measure it.
   const active = parseFloat(e.activeDuration ?? '0')
   const seconds = active > 0 ? Math.min(active, elapsed) : elapsed
-  const minutes = Math.min(600, Math.round(seconds / 60))
+  const minutes = Math.min(600, Math.max(1, Math.round(seconds / 60)))
   const walk = e.exerciseType.includes('WALK')
   const fromTonal = /tonal/i.test(point.dataSource?.application?.packageName ?? '')
   const miles = Math.round(((e.metricsSummary?.distanceMillimeters ?? 0) / 1_609_344) * 100) / 100
@@ -64,7 +61,6 @@ export function toGoogleWorkout(point: GoogleExercise) {
     distance: miles > 0 && miles <= 500 ? miles : null,
     verified: wasMeasured(point),
     walk,
-    tooShort: minutes < (walk ? MIN_WALK_MINUTES : MIN_MINUTES),
   }
 }
 
@@ -161,11 +157,10 @@ async function syncClaimed(connection: Connection, now: Date) {
   const since = new Date(now.getTime() - DAYS * 24 * 60 * MINUTE)
   // The filter uses the person's own time zone, so ask for a day more than needed.
   const { points, unreadable, field } = await getExercises(addDays(pacificDate(since), -1), accessToken)
-  const recent = points
+  const workouts = points
     .map(toGoogleWorkout)
     .filter(w => w.startedAt >= since && w.startedAt <= now)
     .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
-  const workouts = recent.filter(w => !w.tooShort)
 
   let added = 0
   await save(async tx => {
@@ -206,15 +201,13 @@ async function syncClaimed(connection: Connection, now: Date) {
       if (open) await autoMatch(tx, counted)
     }
   })
-  const label = (w: (typeof recent)[number]) => ({ title: w.title, at: w.startedAt.toISOString() })
-  const newest = recent.at(-1)
+  const newest = workouts.at(-1)
   const report: GoogleReport = {
-    received: recent.length,
+    received: workouts.length,
     added,
     unreadable,
     field,
-    newest: newest ? label(newest) : null,
-    tooShort: recent.filter(w => w.tooShort).slice(-5).map(w => ({ ...label(w), minutes: w.minutes })),
+    newest: newest ? { title: newest.title, at: newest.startedAt.toISOString() } : null,
   }
   return report
 }

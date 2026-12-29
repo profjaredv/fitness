@@ -29,14 +29,6 @@ function Report({ report: r }: { report: GoogleReport }) {
           : `${r.received} ${r.received === 1 ? 'workout' : 'workouts'} from the last 14 days, ${r.added} new.`}
       </p>
       {r.newest && <p className="mt-2">The newest is {r.newest.title}, {when(r.newest.at)}.</p>}
-      {r.tooShort.length > 0 && (
-        <>
-          <p className="mt-2 font-semibold">Left out because they are too short:</p>
-          <ul className="list-disc pl-5">
-            {r.tooShort.map(w => <li key={w.at}>{w.title}, {when(w.at)}, {w.minutes} min</li>)}
-          </ul>
-        </>
-      )}
       {r.unreadable > 0 && (
         <p className="mt-2 font-semibold">
           {r.unreadable} could not be read{r.field && ` because of ${r.field}`}. Tell the admin.
@@ -128,7 +120,7 @@ export default async function GooglePage({ searchParams }: { searchParams: Promi
         <ul className="list-disc space-y-2 pl-5">
           <li>It saves each workout’s name, start time, minutes, and distance, and whether a device measured it.</li>
           <li>It checks for a heart rate or GPS track to tell a measured workout from a typed one. It does not save them.</li>
-          <li>Workouts under 10 minutes and walks under 20 minutes are left out.</li>
+          <li>Workouts of any length count. A walk fills a planned session only if you planned a walk.</li>
           <li>Your family sees names and minutes only if you share your workout details.</li>
           <li>It can never change anything in Google Health.</li>
         </ul>

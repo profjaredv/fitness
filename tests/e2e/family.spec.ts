@@ -330,7 +330,6 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
   )
   const report = {
     received: 2, added: 1, unreadable: 0, field: null, newest: { title: 'Treadmill', at: new Date().toISOString() },
-    tooShort: [{ title: 'Run', at: new Date().toISOString(), minutes: 6 }],
   }
   await db.query(
     `insert into google_connections (member_id, encrypted_refresh_token, key_version, last_synced_at, last_attempt_at, last_report)

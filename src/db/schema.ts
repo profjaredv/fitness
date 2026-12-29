@@ -55,7 +55,6 @@ export type GoogleReport = {
   unreadable: number
   field: string | null
   newest: { title: string; at: string } | null
-  tooShort: { title: string; at: string; minutes: number }[]
 }
 
 export const activityKind = pgEnum('activity_kind', ['tonal', 'run', 'other'])
