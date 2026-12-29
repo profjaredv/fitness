@@ -84,6 +84,11 @@ export async function endPlanAction(form: FormData) {
   return run(() => plans.endPlan(member.id, id(form), new Date()))
 }
 
+export async function clearLeftoversAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.clearLeftovers(member.id, id(form), new Date()))
+}
+
 const plannedFields = (form: FormData) => ({
   title: text(form, 'title'),
   date: text(form, 'date'),

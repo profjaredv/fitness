@@ -25,7 +25,8 @@ export function PlannedRow({ planned: p, today, isOpen, passes, reported }: { pl
   const notStarted = today < start
   const unfinished = isOpen && (p.status === 'planned' || p.status === 'missed')
   const canUndo = isOpen && (p.status === 'excused' || p.status === 'missed')
-  const hasActions = unfinished || canUndo || p.sessionId
+  const canRemove = p.date >= today && !p.sessionId && p.status !== 'moved'
+  const hasActions = unfinished || canUndo || canRemove || p.sessionId
   const moveDays = [...weekDates(start), ...weekDates(addDays(start, 7))].filter(d => d >= today && d !== p.date)
 
   const heading = (
@@ -73,10 +74,6 @@ export function PlannedRow({ planned: p, today, isOpen, passes, reported }: { pl
                 </Field>
               </div>
               <button className={secondary}>Save changes</button>
-            </ActionForm>
-            <ActionForm action={removePlannedAction}>
-              {id}
-              <button className={secondary}>Remove from this week</button>
             </ActionForm>
           </>
         )}
@@ -127,6 +124,12 @@ export function PlannedRow({ planned: p, today, isOpen, passes, reported }: { pl
           <ActionForm action={undoPlannedAction}>
             {id}
             <button className={secondary}>{p.status === 'excused' ? 'Undo the excuse' : 'Remove the explanation'}</button>
+          </ActionForm>
+        )}
+        {canRemove && (
+          <ActionForm action={removePlannedAction} confirm={`Remove ${p.title} from your plan?`}>
+            {id}
+            <button className={secondary}>Remove from plan</button>
           </ActionForm>
         )}
       </div>

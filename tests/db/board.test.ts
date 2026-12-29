@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { closeDb, getDb } from '@/db'
-import { authSession, authUser, members, plannedSessions, sessions, weeklyScores } from '@/db/schema'
+import { authSession, authUser, members, plannedSessions, sessions, weeklyScores, plans } from '@/db/schema'
 import { pacificInstant } from '@/lib/time'
 import { checkInWeek, sendCheckIn } from '@/server/check-ins'
 import { addMember, removeMember, seedAdmin } from '@/server/members'
 import {
-  addPlanned, confirmWeek, copyWeek, createPlan, endPlan, excusePlanned, explainPlanned, movePlanned,
+  addPlanned, clearLeftovers, confirmWeek, copyWeek, createPlan, endPlan, excusePlanned, explainPlanned, getLeftovers, movePlanned,
   passesLeft, removePlanned, setRecovery, undoPlanned,
 } from '@/server/plans'
 import { closeDueWeeks, closeReopenedWeek, getBoard, getConsistency, getOwnWeek, reopenWeek, setVerifiedOnly } from '@/server/weeks'
@@ -80,13 +80,41 @@ describe('plans', () => {
     expect(w.plans).toEqual([{ name: 'Half Marathon', week: 3, weeks: 4 }])
   })
 
-  it('does not let a started week be edited down', async () => {
-    const id = await plan(nadia, [1, 3])
-    const [first] = (await week(nadia)).planned
-    await expect(removePlanned(nadia, first!.id, at(WEEK))).rejects.toThrow('has started')
-    await endPlan(nadia, id, at(WEEK))
-    expect((await week(nadia)).planned).toHaveLength(2)
+  it('removes one upcoming session, but not a finished or missed one', async () => {
+    const id = await plan(nadia, [1, 2, 3, 5])
+    await log(nadia, at(WEEK))
+    const wed = at('2026-06-10')
+    const [mon, tue, today, fri] = (await week(nadia)).planned
+    await expect(removePlanned(nadia, mon!.id, at(WEEK))).rejects.toThrow('already settled')
+    await expect(removePlanned(nadia, tue!.id, wed)).rejects.toThrow('day is over')
+    await removePlanned(nadia, today!.id, wed)
+    await removePlanned(nadia, fri!.id, wed)
+    expect((await week(nadia)).planned.map(p => p.date)).toEqual(['2026-06-08', '2026-06-09'])
+    expect((await week(nadia, NEXT)).planned).toHaveLength(4)
+    await expect(endPlan(otis, id, wed)).rejects.toThrow('not found')
+  })
+
+  it('removes upcoming sessions when a plan ends, and keeps finished and missed ones', async () => {
+    const id = await plan(nadia, [1, 2, 3, 5])
+    await log(nadia, at(WEEK))
+    // Monday is done, Tuesday was missed, and today is Wednesday.
+    await endPlan(nadia, id, at('2026-06-10'))
+    expect((await week(nadia)).planned.map(p => p.date)).toEqual(['2026-06-08', '2026-06-09'])
     expect((await week(nadia, NEXT)).planned).toHaveLength(0)
+    expect(await getLeftovers(nadia, at('2026-06-10'))).toEqual([])
+  })
+
+  it('clears what an ended plan left behind, for its owner only', async () => {
+    const id = await plan(nadia, [1, 3, 5], { weeks: 1 })
+    const now = at('2026-06-09')
+    await expect(clearLeftovers(nadia, id, now)).rejects.toThrow('not found')
+    await getDb().update(plans).set({ status: 'archived' })
+    expect(await getLeftovers(nadia, now)).toMatchObject([{ id, count: 2 }])
+    expect(await getLeftovers(otis, now)).toEqual([])
+    await expect(clearLeftovers(otis, id, now)).rejects.toThrow('not found')
+    await clearLeftovers(nadia, id, now)
+    expect((await week(nadia)).planned.map(p => p.date)).toEqual(['2026-06-08'])
+    expect(await getLeftovers(nadia, now)).toEqual([])
   })
 
   it('copies a week over the next one', async () => {

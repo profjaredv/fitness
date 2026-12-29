@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { addPlannedAction, confirmWeekAction, copyWeekAction, endPlanAction, followProgramAction, setRecoveryAction } from '../actions'
+import { addPlannedAction, clearLeftoversAction, confirmWeekAction, copyWeekAction, endPlanAction, followProgramAction, setRecoveryAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
 import { PathDay } from '@/components/path-day'
 import { PlannedRow } from '@/components/planned-row'
 import { Card, Field, input, kinds, Page, primary, secondary } from '@/components/ui'
 import { WeekNav } from '@/components/week-nav'
 import { addDays, confirmDeadline, dayName, isDate, pacificDate, shortDate, weekDates, weeksBetween, weekStartOf } from '@/lib/time'
-import { getPlans, getProgramUpdates, passesLeft } from '@/server/plans'
+import { getLeftovers, getPlans, getProgramUpdates, passesLeft } from '@/server/plans'
 import { getNewProgram, refreshNames } from '@/server/sync'
 import { requireMember } from '@/server/viewer'
 import { getOwnWeek } from '@/server/weeks'
@@ -24,11 +24,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const dates = weekDates(start)
 
   await refreshNames(member.id, now)
-  const [week, plans, program, updates, ...passes] = await Promise.all([
+  const [week, plans, program, updates, leftovers, ...passes] = await Promise.all([
     getOwnWeek(member.id, start, now),
     getPlans(member.id),
     getNewProgram(member.id, now),
     getProgramUpdates(member.id, now),
+    getLeftovers(member.id, now),
     ...dates.map(d => passesLeft(member.id, d)),
   ])
   const { planned, facts } = week
@@ -122,6 +123,16 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </Card>
       )}
 
+      {leftovers.map(p => (
+        <Card key={p.id} title={`${p.name} has ended`}>
+          <p className="mb-3">{p.count === 1 ? 'One upcoming session is' : `${p.count} upcoming sessions are`} still on your plan.</p>
+          <ActionForm action={clearLeftoversAction}>
+            <input type="hidden" name="id" value={p.id} />
+            <button className={secondary}>Remove {p.count === 1 ? 'it' : 'them'}</button>
+          </ActionForm>
+        </Card>
+      ))}
+
       {updates.map(p => (
         <Card key={p.id} title={`${p.name} workouts`}>
           <p className="mb-3">Tonal’s own workout names and minutes are ready for this plan. Your days stay the same.</p>
@@ -153,7 +164,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     {p.coach && `, with ${p.coach}`}
                   </span>
                 </span>
-                <ActionForm action={endPlanAction} confirm={`End ${p.name}? Sessions after this week are removed.`}>
+                <ActionForm action={endPlanAction} confirm={`End ${p.name}? Its upcoming sessions are removed, today’s included. Finished and missed ones stay.`}>
                   <input type="hidden" name="id" value={p.id} />
                   <button className={secondary} aria-label={`End ${p.name}`}>End</button>
                 </ActionForm>

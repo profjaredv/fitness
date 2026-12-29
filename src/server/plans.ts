@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, lt, ne } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, isNull, lt, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb, type Tx } from '../db/index.ts'
 import { planDays, plannedSessions, plans, sessions, tonalPrograms, weekCommitments } from '../db/schema.ts'
@@ -40,7 +40,16 @@ export function createPlan(
   tonal: { id: string; coach: string | null; replaces: { id: string }[]; schedule?: ProgramWorkout[] } | null = null,
 ) {
   return asMember(memberId, async tx => {
-    for (const old of tonal?.replaces ?? []) await end(tx, memberId, old.id, now)
+    for (const old of tonal?.replaces ?? []) {
+      await archive(tx, memberId, old.id)
+      await tx.delete(plannedSessions).where(
+        and(
+          eq(plannedSessions.planId, old.id),
+          eq(plannedSessions.memberId, memberId),
+          gte(plannedSessions.date, addDays(weekStartOf(pacificDate(now)), 7)),
+        ),
+      )
+    }
     const today = pacificDate(now)
     const from = tonal?.replaces.length ? addDays(weekStartOf(today), 7) : today
     const firstWeek = weekStartOf(input.startDate)
@@ -88,25 +97,50 @@ export function createPlan(
   })
 }
 
-/** Stops a plan after this week. This week's sessions stay, so ending a plan cannot raise a score. */
-export const endPlan = (memberId: string, planId: string, now: Date) =>
-  asMember(memberId, tx => end(tx, memberId, planId, now))
+/** Sessions from today on that nobody has done. Earlier days and finished sessions stay, because they count. */
+const upcoming = (memberId: string, now: Date) =>
+  and(
+    eq(plannedSessions.memberId, memberId),
+    gte(plannedSessions.date, pacificDate(now)),
+    isNull(plannedSessions.sessionId),
+    ne(plannedSessions.status, 'moved'),
+  )
 
-async function end(tx: Tx, memberId: string, planId: string, now: Date) {
+/** Stops a plan and removes its upcoming sessions, today's included. */
+export const endPlan = (memberId: string, planId: string, now: Date) =>
+  asMember(memberId, async tx => {
+    await archive(tx, memberId, planId)
+    await tx.delete(plannedSessions).where(and(eq(plannedSessions.planId, planId), upcoming(memberId, now)))
+  })
+
+async function archive(tx: Tx, memberId: string, planId: string) {
   const ended = await tx
     .update(plans)
     .set({ status: 'archived' })
     .where(and(eq(plans.id, planId), eq(plans.memberId, memberId), eq(plans.status, 'active')))
     .returning({ id: plans.id })
   if (ended.length === 0) throw new UserError('That plan was not found.')
-  await tx.delete(plannedSessions).where(
-    and(
-      eq(plannedSessions.planId, planId),
-      eq(plannedSessions.memberId, memberId),
-      gte(plannedSessions.date, addDays(weekStartOf(pacificDate(now)), 7)),
-    ),
-  )
 }
+
+/** Ended plans that still have upcoming sessions, such as one that a Tonal program replaces from next Monday. */
+export const getLeftovers = (memberId: string, now: Date) =>
+  getDb()
+    .select({ id: plans.id, name: plans.name, count: count() })
+    .from(plans)
+    .innerJoin(plannedSessions, eq(plannedSessions.planId, plans.id))
+    .where(and(eq(plans.memberId, memberId), eq(plans.status, 'archived'), upcoming(memberId, now)))
+    .groupBy(plans.id)
+    .orderBy(asc(plans.createdAt))
+
+export const clearLeftovers = (memberId: string, planId: string, now: Date) =>
+  asMember(memberId, async tx => {
+    const [plan] = await tx
+      .select({ id: plans.id })
+      .from(plans)
+      .where(and(eq(plans.id, planId), eq(plans.memberId, memberId), eq(plans.status, 'archived')))
+    if (!plan) throw new UserError('That plan was not found.')
+    await tx.delete(plannedSessions).where(and(eq(plannedSessions.planId, planId), upcoming(memberId, now)))
+  })
 
 /** Plans made before the board knew the program's own workouts, which can still take over their names. */
 export async function getProgramUpdates(memberId: string, now: Date) {
@@ -274,10 +308,12 @@ export function editPlanned(memberId: string, id: string, input: Omit<z.infer<ty
   })
 }
 
+/** Takes one session off the plan, from today on. A missed session stays, so it still has to be explained. */
 export function removePlanned(memberId: string, id: string, now: Date) {
   return asMember(memberId, async tx => {
     const row = await findPlanned(tx, memberId, id)
-    assertNotStarted(weekStartOf(row.date), now)
+    if (row.sessionId || row.status === 'moved') throw new UserError('That session is already settled.')
+    if (row.date < pacificDate(now)) throw new UserError('That day is over. Move, excuse, or explain the session instead.')
     await tx.delete(plannedSessions).where(eq(plannedSessions.id, id))
   })
 }

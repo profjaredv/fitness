@@ -243,6 +243,7 @@ Each session's load is `minutes x effort rating`. A session with no rating has a
 - Travel and other conflicts use a pass. Each person gets 2 passes per calendar month.
 - If every session is excused, the week is paused. It has no score, does not break a streak, and stays out of the baseline.
 - If no sessions were planned, the consistency and effort scores are 0.
+- A person can remove one upcoming session, or end a plan to remove all of its upcoming ones, today's included. They leave the planned count. Finished and missed ones stay.
 - Tied totals share the same rank.
 - A streak counts consecutive weeks with at least 80% of planned sessions done.
 - Streaks, wins, and badges never change a score. A win needs at least two scored people that week.

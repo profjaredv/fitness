@@ -260,6 +260,10 @@ test('next week can be planned, and a workout can be changed and deleted', async
   await nadia.getByLabel('Name', { exact: true }).first().fill('Easy jog')
   await nadia.getByRole('button', { name: 'Save changes' }).first().tap()
   await expect(nadia.getByText('Easy jog').first()).toBeVisible()
+  const jogs = await nadia.getByText('Easy jog').count()
+  nadia.once('dialog', d => d.accept())
+  await nadia.locator('details[open]').getByRole('button', { name: 'Remove from plan' }).first().tap()
+  await expect(nadia.getByText('Easy jog')).toHaveCount(jogs - 1)
   await nadia.getByRole('button', { name: 'Make this a recovery week' }).tap()
   await expect(nadia.getByRole('button', { name: 'Stop using this as a recovery week' })).toBeVisible()
 
@@ -390,6 +394,15 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
   await nadia.goto('/me/tonal')
   await expect(nadia.getByRole('button', { name: 'Sync now' })).toBeVisible()
   await expect(nadia.getByText('Last synced')).toBeVisible()
+
+  // Ending the plan takes its workouts off the coming weeks.
+  await nadia.goto('/plan')
+  nadia.once('dialog', d => d.accept())
+  await nadia.getByRole('button', { name: 'End Strong Start' }).tap()
+  await expect(nadia.getByRole('button', { name: 'End Strong Start' })).toHaveCount(0)
+  await nadia.getByRole('link', { name: 'Week after' }).tap()
+  await expect(nadia.getByRole('heading', { level: 2 }).first()).toBeVisible()
+  await expect(nadia.getByText('Push Power')).toHaveCount(0)
 })
 
 test('the dots show three weeks for everyone', async () => {
