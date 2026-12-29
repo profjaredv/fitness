@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { type ProgramWorkout, workoutsIn } from '@/lib/program'
 import type { NewProgram } from '@/server/sync'
 import { createPlanAction } from '@/app/(app)/actions'
 import { ActionForm } from './action-form'
@@ -8,10 +9,15 @@ import { Card, chip, Field, input, kinds, primary } from './ui'
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
+const weekText = (schedule: ProgramWorkout[], week: number) =>
+  workoutsIn(schedule, week).map(w => (w.minutes ? `${w.title} (${w.minutes}\u00a0min)` : w.title)).join(', ')
+
 const list = new Intl.ListFormat('en-US')
 
 export function PlanForm({ today, program }: { today: string; program?: NewProgram }) {
   const [days, setDays] = useState<number[]>([])
+  const schedule = program?.schedule ?? []
+  const weeks = [...new Set(schedule.map(w => w.week))]
   const toggle = (day: number) =>
     setDays(d => (d.includes(day) ? d.filter(x => x !== day) : [...d, day].sort((a, b) => a - b)))
 
@@ -81,7 +87,27 @@ export function PlanForm({ today, program }: { today: string; program?: NewProgr
             ))}
           </div>
         </fieldset>
-        {days.map(day => (
+        {schedule.length > 0 && (
+          <>
+            {days.length > 0 && program?.perWeek && days.length !== program.perWeek && (
+              <p className="mt-3 font-semibold">
+                {days.length < program.perWeek
+                  ? `Choose ${program.perWeek} days to fit every workout. With ${days.length}, the last ones each week are left out.`
+                  : 'You chose more days than there are workouts, so the last days stay free.'}
+              </p>
+            )}
+            <details className="mt-3">
+              <summary className="flex min-h-12 cursor-pointer items-center font-semibold underline">See every workout</summary>
+              <ol className="space-y-2">
+                {weeks.map(week => (
+                  <li key={week}><b>Week {week}:</b> {weekText(schedule, week)}</li>
+                ))}
+              </ol>
+            </details>
+            <p className="mt-2 text-muted">Each day gets the program’s own workout, in order.</p>
+          </>
+        )}
+        {schedule.length === 0 && days.map(day => (
           <div key={day} className="mt-4 grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
             <Field label={weekdays[day - 1]!}>
               <input className={input} name={`title-${day}`} maxLength={60} placeholder={program ? 'Upper body' : 'Easy run'} />
@@ -99,7 +125,7 @@ export function PlanForm({ today, program }: { today: string; program?: NewProgr
             </Field>
           </div>
         ))}
-        {days.length > 0 && <p className="mt-3 text-muted">Names and minutes are optional. You can edit single weeks later.</p>}
+        {schedule.length === 0 && days.length > 0 && <p className="mt-3 text-muted">Names and minutes are optional. You can edit single weeks later.</p>}
       </Card>
       <button className={primary}>Create plan</button>
     </ActionForm>

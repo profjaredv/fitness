@@ -74,6 +74,11 @@ export async function createPlanAction(form: FormData) {
   redirect('/plan')
 }
 
+export async function followProgramAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => plans.followProgram(member.id, id(form), new Date()))
+}
+
 export async function endPlanAction(form: FormData) {
   const member = await requireMember()
   return run(() => plans.endPlan(member.id, id(form), new Date()))

@@ -4,6 +4,7 @@
 //   https://github.com/dlwiest/ts-tonal-client
 //   https://github.com/curlrequests/toneget
 import { z } from 'zod'
+import type { ProgramWorkout } from '../program.ts'
 
 const AUTH_URL = 'https://tonal.auth0.com/oauth/token'
 const API_URL = 'https://api.tonal.com/v6'
@@ -73,7 +74,22 @@ const summary = z.object({
   programWeeks: z.number().nullish(),
   programWorkoutsPerWeek: z.number().nullish(),
 })
-const program = z.object({ name: z.string(), weeks: z.number(), workoutsPerWeek: z.number() })
+// The schedule is a bonus, so a strange one is dropped and does not stop the sync.
+const program = z.object({
+  name: z.string(),
+  weeks: z.number(),
+  workoutsPerWeek: z.number(),
+  programWorkouts: z.array(z.unknown()).nullish().catch(null),
+  workouts: z.array(z.unknown()).nullish().catch(null),
+})
+const programWorkout = z.object({
+  workoutId: z.string(),
+  programWeek: z.number().int().min(1).max(52),
+  programDay: z.number().int().min(1).max(14),
+  workoutTitle: z.string().nullish(),
+  duration: z.number().nonnegative().nullish(),
+})
+const programTitle = z.object({ id: z.string(), title: z.string() })
 
 async function send(step: string, url: string, init: RequestInit) {
   try {
@@ -160,4 +176,25 @@ export async function getSummary(userId: string, activityId: string, idToken: st
   }
 }
 
-export const getProgram = (programId: string, idToken: string) => get('program', `/programs/${programId}`, idToken, program)
+export async function getProgram(programId: string, idToken: string) {
+  const { programWorkouts, workouts, ...found } = await get('program', `/programs/${programId}`, idToken, program)
+  const titles = new Map<string, string>()
+  for (const item of workouts ?? []) {
+    const { data } = programTitle.safeParse(item)
+    if (data) titles.set(data.id, data.title)
+  }
+  const schedule = new Map<string, ProgramWorkout>()
+  for (const item of programWorkouts ?? []) {
+    const { data } = programWorkout.safeParse(item)
+    if (!data) continue
+    const { programWeek: week, programDay: day } = data
+    // A program can hold the same day once per difficulty level. One is enough for a plan.
+    if (schedule.has(`${week}.${day}`)) continue
+    // The short titles are codes, such as "D1A".
+    const short = data.workoutTitle && !/^[A-Z]\d+[A-Z]?$/i.test(data.workoutTitle.trim()) ? data.workoutTitle : ''
+    const title = (titles.get(data.workoutId) || short).trim().slice(0, 60) || `Workout ${day}`
+    const minutes = data.duration ? Math.min(600, Math.max(1, Math.round(data.duration / 60))) : null
+    schedule.set(`${week}.${day}`, { week, day, title, minutes })
+  }
+  return { ...found, schedule: [...schedule.values()].sort((a, b) => a.week - b.week || a.day - b.day) }
+}

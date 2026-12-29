@@ -17,6 +17,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { authUser } from './auth-schema.ts'
+import type { ProgramWorkout } from '../lib/program.ts'
 
 export * from './auth-schema.ts'
 
@@ -147,6 +148,8 @@ export const plans = pgTable(
     source: planSource('source').notNull(),
     tonalProgramId: text('tonal_program_id'),
     coach: text('coach'),
+    // True once the dated sessions carry the names of the program's own workouts.
+    followsProgram: boolean('follows_program').notNull().default(false),
     startDate: date('start_date').notNull(),
     weeks: integer('weeks').notNull(),
     status: planStatus('status').notNull().default('active'),
@@ -154,6 +157,14 @@ export const plans = pgTable(
   },
   t => [index('plans_member_idx').on(t.memberId)],
 )
+
+/** Program schedules from Tonal's catalog. They hold nothing about any member. */
+export const tonalPrograms = pgTable('tonal_programs', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  schedule: jsonb('schedule').$type<ProgramWorkout[]>().notNull(),
+  fetchedAt: utc('fetched_at').notNull(),
+})
 
 export const planDays = pgTable(
   'plan_days',

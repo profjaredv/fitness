@@ -3,9 +3,8 @@ import Link from 'next/link'
 import { signOutAction, signOutEverywhereAction, updateProfileAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, secondary } from '@/components/ui'
-import { longDate, pacificDate, weekLabel } from '@/lib/time'
-import { Badge } from '@/components/badge'
-import { isVerified } from '@/lib/scoring'
+import { weekLabel } from '@/lib/time'
+import { WorkoutList } from '@/components/workout-list'
 import { getGoogleConnection } from '@/server/google'
 import { getTonalConnection } from '@/server/tonal'
 import { requireMember } from '@/server/viewer'
@@ -19,7 +18,7 @@ export default async function MePage() {
   await closeDueWeeks(new Date())
   const [history, workouts, tonal, google] = await Promise.all([
     getHistory(member.id),
-    getRecentWorkouts(member.id, 10),
+    getRecentWorkouts(member.id, 3),
     getTonalConnection(member.id),
     getGoogleConnection(member.id),
   ])
@@ -31,6 +30,14 @@ export default async function MePage() {
           Manage the family
         </Link>
       )}
+
+      <Card title="My activities">
+        {workouts.length === 0 && <p className="text-muted">You have not logged a workout yet.</p>}
+        <WorkoutList workouts={workouts} />
+        {workouts.length > 0 && (
+          <Link href="/me/activities" className={`${secondary} mt-3 w-full`}>See all my activities</Link>
+        )}
+      </Card>
 
       <Card title="Weekly scores">
         {history.length === 0 && <p className="text-muted">Your first score appears after your first full week, on Monday at noon.</p>}
@@ -46,23 +53,6 @@ export default async function MePage() {
                   </span>
                 </span>
                 <b className="font-display text-3xl tabular-nums">{w.total ?? '–'}</b>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <Card title="Recent workouts">
-        {workouts.length === 0 && <p className="text-muted">You have not logged a workout yet.</p>}
-        <ul className="divide-y divide-line">
-          {workouts.map(w => (
-            <li key={w.id}>
-              <Link href={`/workouts/${w.id}`} className="block min-h-12 py-2">
-                <b className="block break-words">{w.title}</b>
-                <span className="text-muted">
-                  {longDate(pacificDate(w.startedAt))}, {w.minutes} min{w.rating !== null && `, effort ${w.rating}`}
-                </span>
-                <span className="block text-sm"><Badge verified={isVerified(w)} /></span>
               </Link>
             </li>
           ))}

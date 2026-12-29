@@ -1,7 +1,8 @@
 import { and, asc, count, eq, gte, inArray, lt, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb, type Tx } from '../db/index.ts'
-import { planDays, plannedSessions, plans, weekCommitments } from '../db/schema.ts'
+import { planDays, plannedSessions, plans, tonalPrograms, weekCommitments } from '../db/schema.ts'
+import { type ProgramWorkout, workoutsIn } from '../lib/program.ts'
 import { PASSES_PER_MONTH } from '../lib/scoring.ts'
 import {
   addDays,
@@ -9,6 +10,7 @@ import {
   type DateString,
   isDate,
   pacificDate,
+  weeksBetween,
   weekStartOf,
 } from '../lib/time.ts'
 import { asMember, assertWeekOpen, UserError } from './guard.ts'
@@ -35,7 +37,7 @@ export function createPlan(
   input: z.infer<typeof planInput>,
   now: Date,
   /** Set for a program found on Tonal. The plans it replaces keep this week, and the new one starts on Monday. */
-  tonal: { id: string; coach: string | null; replaces: { id: string }[] } | null = null,
+  tonal: { id: string; coach: string | null; replaces: { id: string }[]; schedule?: ProgramWorkout[] } | null = null,
 ) {
   return asMember(memberId, async tx => {
     for (const old of tonal?.replaces ?? []) await end(tx, memberId, old.id, now)
@@ -54,6 +56,7 @@ export function createPlan(
         source: tonal ? 'tonal' : 'manual',
         tonalProgramId: tonal?.id,
         coach: tonal?.coach,
+        followsProgram: Boolean(tonal?.schedule?.length),
         startDate: input.startDate,
         weeks: input.weeks,
       })
@@ -64,11 +67,19 @@ export function createPlan(
     )
 
     const dated = []
+    const days = input.days.toSorted((a, b) => a.weekday - b.weekday)
     for (let week = 0; week < input.weeks; week++) {
-      for (const d of input.days) {
+      // The first training day gets the program's first workout of that week, and so on.
+      const workouts = workoutsIn(tonal?.schedule ?? [], week + 1)
+      for (const [i, d] of days.entries()) {
         const date = addDays(firstWeek, week * 7 + d.weekday - 1)
-        if (date < from || date < input.startDate) continue
-        dated.push({ memberId, planId, date, title: d.title, kind: input.kind, targetMinutes: d.minutes })
+        const workout = workouts[i]
+        if (date < from || date < input.startDate || (workouts.length > 0 && !workout)) continue
+        dated.push({
+          memberId, planId, date, kind: input.kind,
+          title: workout?.title ?? d.title,
+          targetMinutes: workout ? workout.minutes : d.minutes,
+        })
       }
     }
     if (dated.length === 0) throw new UserError('That plan has no sessions left. Add weeks or choose other days.')
@@ -95,6 +106,47 @@ async function end(tx: Tx, memberId: string, planId: string, now: Date) {
       gte(plannedSessions.date, addDays(weekStartOf(pacificDate(now)), 7)),
     ),
   )
+}
+
+/** Plans made before the board knew the program's own workouts, which can still take over their names. */
+export async function getProgramUpdates(memberId: string, now: Date) {
+  const rows = await getDb()
+    .select({ id: plans.id, name: plans.name, startDate: plans.startDate, weeks: plans.weeks, schedule: tonalPrograms.schedule })
+    .from(plans)
+    .innerJoin(tonalPrograms, eq(plans.tonalProgramId, tonalPrograms.id))
+    .where(and(eq(plans.memberId, memberId), eq(plans.status, 'active'), eq(plans.followsProgram, false)))
+  const over = (p: (typeof rows)[number]) => addDays(weekStartOf(p.startDate), p.weeks * 7) <= pacificDate(now)
+  return rows.filter(p => p.schedule.length > 0 && !over(p)).map(({ id, name }) => ({ id, name }))
+}
+
+/** Gives a plan's coming sessions the names and minutes of the program's workouts. Days and counts stay the same. */
+export function followProgram(memberId: string, planId: string, now: Date) {
+  return asMember(memberId, async tx => {
+    const [plan] = await tx
+      .select({ startDate: plans.startDate, schedule: tonalPrograms.schedule })
+      .from(plans)
+      .innerJoin(tonalPrograms, eq(plans.tonalProgramId, tonalPrograms.id))
+      .where(and(eq(plans.id, planId), eq(plans.memberId, memberId), eq(plans.status, 'active')))
+    if (!plan || plan.schedule.length === 0) throw new UserError('That program was not found.')
+    const rows = await tx
+      .select()
+      .from(plannedSessions)
+      .where(and(eq(plannedSessions.planId, planId), eq(plannedSessions.memberId, memberId)))
+      .orderBy(asc(plannedSessions.date), asc(plannedSessions.id))
+    const seen = new Map<string, number>()
+    for (const row of rows) {
+      const week = weekStartOf(row.date)
+      const i = seen.get(week) ?? 0
+      seen.set(week, i + 1)
+      const workout = workoutsIn(plan.schedule, weeksBetween(plan.startDate, week) + 1)[i]
+      if (!workout || row.status !== 'planned' || row.date < pacificDate(now)) continue
+      await tx
+        .update(plannedSessions)
+        .set({ title: workout.title, targetMinutes: workout.minutes })
+        .where(eq(plannedSessions.id, row.id))
+    }
+    await tx.update(plans).set({ followsProgram: true }).where(eq(plans.id, planId))
+  })
 }
 
 export function getPlans(memberId: string) {

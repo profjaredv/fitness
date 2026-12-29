@@ -44,7 +44,7 @@ test.afterAll(async () => {
 })
 
 test('every screen sends a signed-out visitor to sign in', async ({ page, request }) => {
-  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal', '/me/google']) {
+  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal', '/me/google', '/me/activities']) {
     await page.goto(path)
     await expect(page, path).toHaveURL(/\/sign-in$/)
   }
@@ -336,6 +336,14 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
      values ($1, 'not-a-token', 1, now(), now(), $2)`,
     [rows[0].id, JSON.stringify(report)],
   )
+  const schedule = [1, 2, 3, 4].flatMap(week => [
+    { week, day: 1, title: 'Push Power', minutes: 30 }, { week, day: 3, title: 'Leg Day', minutes: 45 },
+    { week, day: 5, title: 'Full Body Finish', minutes: 35 },
+  ])
+  await db.query(
+    "insert into tonal_programs (id, name, schedule, fetched_at) values ('prog-1', 'Strong Start', $1, now()) on conflict do nothing",
+    [JSON.stringify(schedule)],
+  )
   await db.end()
 
   await nadia.goto('/today')
@@ -351,13 +359,23 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
   await nadia.getByRole('link', { name: 'Choose your days for Strong Start' }).tap()
   await expect(nadia.getByText('This program has 3 workouts a week.')).toBeVisible()
   await expect(nadia.getByLabel('Plan name')).toHaveValue('Strong Start')
-  await nadia.screenshot({ path: 'test-results/shots/program-390.png', fullPage: true })
   for (const day of ['Monday', 'Sunday']) await nadia.getByRole('checkbox', { name: day }).check({ force: true })
+  await expect(nadia.getByText('Choose 3 days to fit every workout.')).toBeVisible()
+  await nadia.getByText('See every workout').tap()
+  await expect(nadia.getByText('Push Power').first()).toBeVisible()
+  await nadia.screenshot({ path: 'test-results/shots/program-390.png', fullPage: true })
   await nadia.getByRole('button', { name: 'Create plan' }).tap()
   await expect(nadia).toHaveURL(/\/plan$/)
   await expect(nadia.getByText('with Coach Rowan')).toBeVisible()
   await expect(nadia.getByText('Found on Tonal')).toHaveCount(0)
+  await nadia.goto('/me')
+  await nadia.getByRole('link', { name: 'See all my activities' }).tap()
+  await expect(nadia.getByRole('heading', { level: 1, name: 'My activities' })).toBeVisible()
+  await expect(nadia.getByRole('link', { name: /Upper Body.*9,000 lb, effort 6/ })).toBeVisible()
   await nadia.goto('/board')
+  const track = nadia.getByRole('region', { name: 'Consistency' }).locator('details', { hasText: 'Nadia' })
+  await track.getByText('Nadia').tap()
+  await expect(track.getByText(/active day/).first()).toBeVisible()
   const pounds = nadia.getByRole('region', { name: 'Pounds lifted' })
   await expect(pounds).toContainText('9,000')
   await expect(pounds).toContainText('2 cars')
@@ -371,11 +389,40 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
   await expect(nadia.getByText('Last synced')).toBeVisible()
 })
 
+test('the dots show three weeks for everyone', async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
+  await db.connect()
+  // Everyone planned Monday, Wednesday, and Saturday for the last two weeks. Each person did a different share.
+  await db.query(`
+    with days as (
+      select m.id as member_id, row_number() over (order by m.created_at) as n, w, d,
+        (date_trunc('week', now() at time zone 'America/Los_Angeles')::date - 7 * w + d) as date
+      from members m, generate_series(1, 2) w, unnest(array[0, 2, 5]) d where m.active
+    ), trained as (
+      insert into sessions (member_id, source, external_id, kind, title, started_at, minutes, verified)
+      select member_id, 'google', 'h' || w || d, 'run', 'Run', (date + time '12:00') at time zone 'America/Los_Angeles', 30, true
+      from days where (n * w + d) % 4 <> 0 returning id, member_id, external_id
+    )
+    insert into planned_sessions (member_id, date, title, kind, status, session_id)
+    select days.member_id, date, 'Run', 'run', (case when t.id is null then 'planned' else 'done' end)::planned_status, t.id
+    from days left join trained t on t.member_id = days.member_id and t.external_id = 'h' || w || d`)
+  // One person is behind this week. Nothing can be behind on a Monday.
+  await db.query(`
+    insert into planned_sessions (member_id, date, title, kind)
+    select id, (date_trunc('week', now() at time zone 'America/Los_Angeles')::date + d), 'Run', 'run'
+    from members, generate_series(0, 6, 2) d where display_name = 'Omar'`)
+  await db.end()
+  await nadia.goto('/board')
+  const track = nadia.getByRole('region', { name: 'Consistency' }).locator('details', { hasText: 'Nadia' })
+  await track.getByText('Nadia').tap()
+  await expect(track.getByText(/of 3 planned done, \d active day/).first()).toBeVisible()
+})
+
 for (const width of [320, 390, 768, 1200, 1440]) {
   test(`every screen fits at ${width} px in light and dark`, async () => {
     const page = await nadiaContext.newPage()
     await page.setViewportSize({ width, height: 844 })
-    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/me/google', '/check-in']) {
+    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/me/google', '/me/activities', '/check-in']) {
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
         await page.goto(path)

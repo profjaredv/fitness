@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { addPlannedAction, confirmWeekAction, copyWeekAction, endPlanAction, setRecoveryAction } from '../actions'
+import { addPlannedAction, confirmWeekAction, copyWeekAction, endPlanAction, followProgramAction, setRecoveryAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
 import { PlannedRow } from '@/components/planned-row'
 import { Card, Field, input, kinds, Page, primary, secondary } from '@/components/ui'
 import { WeekNav } from '@/components/week-nav'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, isDate, pacificDate, shortDate, weekDates, weeksBetween, weekStartOf } from '@/lib/time'
-import { getPlans, passesLeft } from '@/server/plans'
+import { getPlans, getProgramUpdates, passesLeft } from '@/server/plans'
 import { getNewProgram } from '@/server/sync'
 import { requireMember } from '@/server/viewer'
 import { getOwnWeek } from '@/server/weeks'
@@ -23,10 +23,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const start = typeof asked === 'string' && isDate(asked) ? weekStartOf(asked) : current
   const dates = weekDates(start)
 
-  const [week, plans, program, ...passes] = await Promise.all([
+  const [week, plans, program, updates, ...passes] = await Promise.all([
     getOwnWeek(member.id, start, now),
     getPlans(member.id),
     getNewProgram(member.id, now),
+    getProgramUpdates(member.id, now),
     ...dates.map(d => passesLeft(member.id, d)),
   ])
   const { planned, facts } = week
@@ -122,6 +123,16 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </ActionForm>
         </Card>
       )}
+
+      {updates.map(p => (
+        <Card key={p.id} title={`${p.name} workouts`}>
+          <p className="mb-3">Tonal’s own workout names and minutes are ready for this plan. Your days stay the same.</p>
+          <ActionForm action={followProgramAction}>
+            <input type="hidden" name="id" value={p.id} />
+            <button className={primary}>Use Tonal’s workouts</button>
+          </ActionForm>
+        </Card>
+      ))}
 
       {program && (
         <Card title="Found on Tonal">

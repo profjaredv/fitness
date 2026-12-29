@@ -10,7 +10,7 @@ import {
   addPlanned, confirmWeek, copyWeek, createPlan, endPlan, excusePlanned, explainPlanned, movePlanned,
   passesLeft, removePlanned, setRecovery, undoPlanned,
 } from '@/server/plans'
-import { closeDueWeeks, closeReopenedWeek, getBoard, getOwnWeek, reopenWeek } from '@/server/weeks'
+import { closeDueWeeks, closeReopenedWeek, getBoard, getConsistency, getOwnWeek, reopenWeek, setVerifiedOnly } from '@/server/weeks'
 import { deleteWorkout, getWorkout, logWorkout, setMatch } from '@/server/workouts'
 
 // Monday, June 8, 2026 starts the main test week.
@@ -42,6 +42,35 @@ const log = (memberId: string, now: Date, extra = {}) =>
     startedAt: null, plannedId: null, ...extra,
   }, now)
 const week = (memberId: string, start = WEEK, now = at(WEEK)) => getOwnWeek(memberId, start, now)
+
+describe('consistency dots', () => {
+  const dots = async (id: string, now: Date) =>
+    (await getConsistency(WEEK, now)).people.find(p => p.id === id)!.weeks.map(w => ({
+      ...w, dots: w.dots.map(d => d.state).join(' '),
+    }))
+
+  it('shows trained, missed, planned, and free days, and counts only what is due', async () => {
+    await plan(nadia, [1, 2, 5])
+    await log(nadia, at(WEEK))
+    await log(nadia, at('2026-06-11'), { kind: 'other' })
+    const weeks = await dots(nadia, at('2026-06-11', '20:00'))
+    expect(weeks.map(w => w.start)).toEqual(['2026-05-25', '2026-06-01', WEEK])
+    expect(weeks[2]).toMatchObject({ dots: 'active missed off active planned off off', done: 1, due: 2, active: 2 })
+    expect(weeks[0]).toMatchObject({ dots: 'off off off off off off off', due: 0, active: 0 })
+    expect((await dots(otis, at('2026-06-11')))[2]!.active).toBe(0)
+  })
+
+  it('leaves out everyday walks, and marks self-reported ones once only verified workouts count', async () => {
+    await log(nadia, at(WEEK))
+    await getDb().insert(sessions).values({
+      memberId: nadia, source: 'google', externalId: 'w', kind: 'other', title: 'Walk', startedAt: at('2026-06-09'),
+      minutes: 4, verified: true, details: { walk: true },
+    })
+    expect((await dots(nadia, at('2026-06-10')))[2]!.dots).toBe('active off off off off off off')
+    await setVerifiedOnly(true, at('2026-06-01'))
+    expect((await dots(nadia, at('2026-06-10')))[2]!.dots).toBe('reported off off off off off off')
+  })
+})
 
 describe('plans', () => {
   it('creates dated sessions from today on and keeps the week number', async () => {

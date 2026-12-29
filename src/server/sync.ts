@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm'
 import { getDb } from '../db/index.ts'
-import { jobRuns, members, plans, sessions, tonalConnections, type WorkoutDetails } from '../db/schema.ts'
+import { jobRuns, members, plans, sessions, tonalConnections, tonalPrograms, type WorkoutDetails } from '../db/schema.ts'
 import { addDays, type DateString, lockTime, pacificDate, pacificInput, weekday, weekStartOf } from '../lib/time.ts'
 import { getActivities, getProgram, getSummary, refresh, type TonalActivity, TonalError } from '../lib/tonal/client.ts'
 import { hasTokenKey, openToken, sealToken } from '../lib/tonal/token-box.ts'
@@ -135,7 +135,18 @@ async function syncClaimed(connection: typeof tonalConnections.$inferSelect, now
       ),
     )
     .orderBy(desc(sessions.startedAt))
-  const known = new Map<string, { name: string; weeks: number; workoutsPerWeek: number }>()
+  const known = new Map<string, Awaited<ReturnType<typeof getProgram>>>()
+  const load = async (id: string) => {
+    let full = known.get(id)
+    if (!full) {
+      await pause()
+      full = await getProgram(id, idToken)
+      known.set(id, full)
+      const row = { name: full.name.trim().slice(0, 60) || 'Tonal program', schedule: full.schedule, fetchedAt: now }
+      await getDb().insert(tonalPrograms).values({ id, ...row }).onConflictDoUpdate({ target: tonalPrograms.id, set: row })
+    }
+    return full
+  }
   for (const workout of unasked) {
     await pause()
     const s = await getSummary(tonalUserId, workout.externalId, idToken)
@@ -145,11 +156,7 @@ async function syncClaimed(connection: typeof tonalConnections.$inferSelect, now
       let weeks = whole(s.programWeeks, 52)
       let perWeek = whole(s.programWorkoutsPerWeek, 14)
       if (!name || !weeks || !perWeek) {
-        if (!known.has(s.programId)) {
-          await pause()
-          known.set(s.programId, await getProgram(s.programId, idToken))
-        }
-        const full = known.get(s.programId)!
+        const full = await load(s.programId)
         name ||= full.name
         weeks ??= whole(full.weeks, 52)
         perWeek ??= whole(full.workoutsPerWeek, 14)
@@ -171,6 +178,22 @@ async function syncClaimed(connection: typeof tonalConnections.$inferSelect, now
         .set({ details: sql`${sessions.details} || ${JSON.stringify({ program })}::jsonb` })
         .where(eq(sessions.id, workout.id)),
     )
+  }
+
+  // The schedule of the current program is read once, and again a day later if it came back empty.
+  const current = (await newestInProgram(memberId, since))?.details?.program?.id
+  if (current && !known.has(current)) {
+    const [saved] = await getDb().select().from(tonalPrograms).where(eq(tonalPrograms.id, current))
+    if (!saved || (saved.schedule.length === 0 && now.getTime() - saved.fetchedAt.getTime() > 24 * 60 * MINUTE)) {
+      try {
+        await load(current)
+      } catch (error) {
+        // The workouts are already saved, and a plan works without the schedule. A refusal still stops everything.
+        if (!(error instanceof TonalError) || !['missing', 'changed'].includes(error.problem)) throw error
+        const row = { name: 'Tonal program', schedule: [], fetchedAt: now }
+        await getDb().insert(tonalPrograms).values({ id: current, ...row }).onConflictDoUpdate({ target: tonalPrograms.id, set: { fetchedAt: now } })
+      }
+    }
   }
   return added
 }
@@ -274,12 +297,8 @@ export async function runDueSync(now: Date, options: Options = {}) {
   }
 }
 
-/** The program from the newest Tonal workout, when no plan on the board follows it yet. */
-export async function getNewProgram(memberId: string, now: Date) {
-  const db = getDb()
-  const [connection] = await db.select().from(tonalConnections).where(eq(tonalConnections.memberId, memberId))
-  if (!connection) return null
-  const [newest]: Session[] = await db
+async function newestInProgram(memberId: string, since: Date): Promise<Session | undefined> {
+  const [newest] = await getDb()
     .select()
     .from(sessions)
     .where(
@@ -287,12 +306,21 @@ export async function getNewProgram(memberId: string, now: Date) {
         eq(sessions.memberId, memberId),
         eq(sessions.source, 'tonal'),
         isNull(sessions.deletedAt),
-        gte(sessions.startedAt, new Date(now.getTime() - DAYS * 24 * 60 * MINUTE)),
+        gte(sessions.startedAt, since),
         sql`${sessions.details}->'program'->>'id' is not null`,
       ),
     )
     .orderBy(desc(sessions.startedAt))
     .limit(1)
+  return newest
+}
+
+/** The program from the newest Tonal workout, when no plan on the board follows it yet. */
+export async function getNewProgram(memberId: string, now: Date) {
+  const db = getDb()
+  const [connection] = await db.select().from(tonalConnections).where(eq(tonalConnections.memberId, memberId))
+  if (!connection) return null
+  const newest = await newestInProgram(memberId, new Date(now.getTime() - DAYS * 24 * 60 * MINUTE))
   const program = newest?.details?.program
   if (!newest || !program || program.id === connection.dismissedProgramId) return null
 
@@ -301,10 +329,12 @@ export async function getNewProgram(memberId: string, now: Date) {
     .from(plans)
     .where(and(eq(plans.memberId, memberId), eq(plans.kind, 'tonal'), eq(plans.status, 'active')))
   const date = pacificDate(newest.startedAt)
+  const [full] = await db.select().from(tonalPrograms).where(eq(tonalPrograms.id, program.id))
   const end = (p: { startDate: DateString; weeks: number }) => addDays(weekStartOf(p.startDate), p.weeks * 7)
   if (active.some(p => p.tonalProgramId === program.id && date < end(p))) return null
   return {
     ...program,
+    schedule: full?.schedule ?? [],
     startDate: addDays(weekStartOf(date), -7 * ((program.week ?? 1) - 1)),
     replaces: active.filter(p => end(p) > pacificDate(now)).map(p => ({ id: p.id, name: p.name })),
   }

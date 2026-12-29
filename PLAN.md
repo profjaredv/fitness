@@ -157,7 +157,7 @@ Write a small read-only client in `lib/tonal`. Use [dlwiest/ts-tonal-client](htt
 | `/users/{id}/workout-activities` | Older history. Page with the `pg-offset` and `pg-limit` headers, 100 at most. |
 | `/users/{id}/workout-summaries/{activityId}` | Program name, program week and day, coach, and rep goal percentage |
 | `/formatted/users/{id}/workout-summaries/{activityId}` | A fallback if the path above returns 404, because the two reference projects disagree |
-| `/programs/{programId}` | Program length and sessions per week |
+| `/programs/{programId}` | Program length, sessions per week, and each week's workout names, days, and minutes |
 | `/users/{id}/strength-scores/history?limit={days}` | The private strength chart |
 
 **Sync steps for each member**

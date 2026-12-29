@@ -6,7 +6,7 @@ import { jobRuns, members, sessions, tonalConnections } from '@/db/schema'
 import { pacificInstant } from '@/lib/time'
 import { openToken, sealToken } from '@/lib/tonal/token-box'
 import { addMember } from '@/server/members'
-import { createPlan } from '@/server/plans'
+import { createPlan, followProgram, getProgramUpdates } from '@/server/plans'
 import { dismissProgram, dueSync, getNewProgram, runDueSync, syncEveryone, syncNow } from '@/server/sync'
 import { disconnectTonal, setTonalEnabled } from '@/server/tonal'
 import { closeDueWeeks, getOwnWeek } from '@/server/weeks'
@@ -63,7 +63,7 @@ const log = (memberId: string, startedAt: Date, extra = {}) =>
   }, now)
 
 beforeEach(async () => {
-  await getDb().execute(sql`truncate auth_user, members, board_settings, job_runs cascade`)
+  await getDb().execute(sql`truncate auth_user, members, board_settings, job_runs, tonal_programs cascade`)
   await addMember({ name: 'Nadia', email: 'nadia@example.com' })
   await addMember({ name: 'Otis', email: 'otis@example.com' })
   const people = await getDb().select().from(members)
@@ -341,6 +341,63 @@ describe('the Tonal program', () => {
     }, now)
     await matchToday(nadia, now)
     expect((await getOwnWeek(nadia, WEEK, now)).planned.map(p => p.status)).toEqual(['done', 'planned'])
+  })
+
+  const full = {
+    name: 'Strong Start', weeks: 4, workoutsPerWeek: 2,
+    workouts: [{ id: 'w1', title: 'Push Power' }, { id: 'w2', title: 'Leg Day' }],
+    programWorkouts: [
+      { workoutId: 'w2', programWeek: 2, programDay: 3, workoutTitle: 'D2A', duration: 2700 },
+      { workoutId: 'w1', programWeek: 2, programDay: 1, workoutTitle: 'D1A', duration: 1800 },
+      { workoutId: 'w1', programWeek: 2, programDay: 1, workoutTitle: 'D1B', duration: 9999 },
+      { workoutId: 'w9', programWeek: 3, programDay: 1, workoutTitle: 'D1A', duration: 1800 },
+      { odd: true },
+    ],
+  }
+
+  it('puts the workouts of the program on the chosen days', async () => {
+    activities['tonal-n'] = [activity('a1', WEEK)]
+    override = path => (path === '/programs/prog-1' ? [200, full] : undefined)
+    await syncEveryone(now, fast)
+    await syncEveryone(later(30), fast)
+    expect(calls.filter(c => c.startsWith('/programs/'))).toHaveLength(1)
+    const found = await getNewProgram(nadia, now)
+    await createPlan(nadia, {
+      name: 'Strong Start', kind: 'tonal', startDate: found!.startDate, weeks: 4,
+      days: [6, 4].map(weekday => ({ weekday, title: 'Strong Start', minutes: null })),
+    }, now, found)
+    const shown = async (week: string) => (await getOwnWeek(nadia, week, now)).planned.map(p => [p.date, p.title, p.targetMinutes])
+    expect(await shown(WEEK)).toEqual([['2026-06-11', 'Push Power', 30], ['2026-06-13', 'Leg Day', 45]])
+    expect(await shown('2026-06-15')).toEqual([['2026-06-18', 'Workout 1', 30]])
+    expect(await shown('2026-06-22')).toHaveLength(2)
+    expect(await getProgramUpdates(nadia, now)).toEqual([])
+  })
+
+  it('offers the workouts to a plan that was made without them', async () => {
+    activities['tonal-n'] = [activity('a1', WEEK)]
+    await syncEveryone(now, fast)
+    const found = await getNewProgram(nadia, now)
+    expect(found!.schedule).toEqual([])
+    const id = await createPlan(nadia, {
+      name: 'Strong Start', kind: 'tonal', startDate: found!.startDate, weeks: 4,
+      days: [4, 6].map(weekday => ({ weekday, title: 'Lift', minutes: null })),
+    }, now, found)
+    override = path => (path === '/programs/prog-1' ? [200, full] : undefined)
+    await syncEveryone(later(60), fast)
+    expect(await getProgramUpdates(nadia, now)).toEqual([])
+    await syncEveryone(later(25 * 60), fast)
+    expect(await getProgramUpdates(nadia, now)).toEqual([{ id, name: 'Strong Start' }])
+    await expect(followProgram(otis, id, now)).rejects.toThrow('not found')
+    await followProgram(nadia, id, now)
+    expect((await getOwnWeek(nadia, WEEK, now)).planned.map(p => p.title)).toEqual(['Push Power', 'Leg Day'])
+    expect(await getProgramUpdates(nadia, now)).toEqual([])
+  })
+
+  it('stops for everyone when Tonal refuses the program', async () => {
+    activities['tonal-n'] = [activity('a1', WEEK)]
+    override = path => (path.startsWith('/programs/') ? [403, {}] : undefined)
+    expect(await syncEveryone(now, fast)).toMatchObject({ failed: 1 })
+    expect(await rows()).toHaveLength(1)
   })
 
   it('replaces the old plan from next Monday, so this week does not change', async () => {

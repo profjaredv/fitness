@@ -255,6 +255,82 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
   return rankByTotal(built)
 }
 
+/** 'off' is a rest day, an excused one, or one still to come with nothing planned. */
+export type DotState = 'active' | 'reported' | 'planned' | 'missed' | 'off'
+
+/**
+ * Three weeks of everyone's training days, ending with `weekStart`. It shows that someone trained and never what
+ * they did, so it is the same for every viewer. An everyday walk counts only when it was planned.
+ */
+export async function getConsistency(weekStart: DateString, now: Date) {
+  const db = getDb()
+  const today = pacificDate(now)
+  const first = addDays(weekStart, -14)
+  const end = addDays(weekStart, 7)
+  const [people, planned, workouts, verifiedFrom] = await Promise.all([
+    db
+      .select({ id: members.id, name: members.displayName, color: members.color })
+      .from(members)
+      .where(eq(members.active, true))
+      .orderBy(asc(members.createdAt)),
+    db.select().from(plannedSessions).where(and(gte(plannedSessions.date, first), lt(plannedSessions.date, end))),
+    db
+      .select()
+      .from(sessions)
+      .where(
+        and(
+          gte(sessions.startedAt, pacificInstant(first)),
+          lt(sessions.startedAt, pacificInstant(end)),
+          isNull(sessions.deletedAt),
+          isNull(sessions.duplicateOf),
+        ),
+      ),
+    getVerifiedFrom(),
+  ])
+  const byId = new Map(workouts.map(w => [w.id, w]))
+
+  return {
+    people: people.map(person => {
+      const mine = planned.filter(p => p.memberId === person.id)
+      const used = new Set(mine.map(p => p.sessionId))
+      const extra = workouts.filter(w => w.memberId === person.id && !used.has(w.id) && !w.details?.walk)
+      return {
+        ...person,
+        weeks: [0, 7, 14].map(offset => {
+          const start = addDays(first, offset)
+          const rules = rulesFor(start, verifiedFrom)
+          const earns = (w: Workout | undefined) => Boolean(w && earnsPoints(w, rules))
+          const week = mine.filter(p => weekStartOf(p.date) === start && p.status !== 'excused')
+          const isDone = (p: Planned) => p.status === 'done' && earns(byId.get(p.sessionId ?? ''))
+          const dots = weekDates(start).map(date => {
+            const day = week.filter(p => p.date === date)
+            const others = extra.filter(w => pacificDate(w.startedAt) === date)
+            const reported = new Set(day.filter(p => p.status === 'done' && !isDone(p)).map(p => p.id))
+            const state = dayState(day, today, reported)
+            const dot: DotState =
+              day.some(isDone) || others.some(earns)
+                ? 'active'
+                : reported.size > 0 || others.length > 0
+                  ? 'reported'
+                  : state === 'missed' || state === 'planned'
+                    ? state
+                    : 'off'
+            return { date, state: dot }
+          })
+          return {
+            start,
+            dots,
+            done: week.filter(isDone).length,
+            due: week.filter(p => p.status !== 'planned' || p.date < today).length,
+            active: dots.filter(d => d.state === 'active' || d.state === 'reported').length,
+          }
+        }),
+      }
+    }),
+  }
+}
+export type Consistency = Awaited<ReturnType<typeof getConsistency>>
+
 /**
  * Pounds lifted by everyone, for one week and since the board started. The total includes every active member.
  * A person is named only when they share workout details, or to themselves.
