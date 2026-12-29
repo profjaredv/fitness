@@ -300,7 +300,7 @@ The phone has a bottom bar with five items: **Today, Board, Log, Plan, Me**. Log
 
 ### Visual direction
 
-The seven-day strip is the signature element, and it looks the same on every screen. Each person has one color. It fills the band at the top of their own screens and the header of their card on the Board. Yellow marks main actions and the family's pounds. Use large score numbers and strong contrast. In Phase 1, build two different looks of the Board with invented data and stop so that Jared can choose one. **Chosen: Calendar**, with a separate card per person and a dated square for each day.
+The seven-day strip is the signature element, and it looks the same on every screen. Each person has one color. It glows in the dark band at the top of their own screens and fills the header of their card on the Board. Headers are near-black, orange marks main actions, and gold is only for winning. Use large score numbers and strong contrast. In Phase 1, build two different looks of the Board with invented data and stop so that Jared can choose one. **Chosen: Calendar**, with a separate card per person and a dated square for each day.
 
 ## 12. Build phases
 

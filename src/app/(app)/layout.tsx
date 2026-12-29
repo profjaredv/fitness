@@ -1,16 +1,8 @@
 import { KeepSignedIn } from '@/components/keep-signed-in'
-import type { Viewport } from 'next'
 import { Nav } from '@/components/nav'
-import { solids } from '@/lib/colors'
-import { getViewer, requireMember } from '@/server/viewer'
+import { requireMember } from '@/server/viewer'
 
 export const dynamic = 'force-dynamic'
-
-/** Colors the browser bar to match the person's band. */
-export async function generateViewport(): Promise<Viewport> {
-  const viewer = await getViewer()
-  return { themeColor: solids[viewer?.color ?? 'p1'] }
-}
 
 // Every page also checks for itself, because a layout does not run again on each navigation.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

@@ -59,7 +59,7 @@ export function KindIcon({ kind }: { kind: keyof typeof kindMarks }) {
 
 export function Crown({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="var(--accent)" stroke="var(--on-accent)" strokeWidth={1.5} strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={className} fill="var(--gold)" stroke="var(--night)" strokeWidth={1.5} strokeLinejoin="round" aria-hidden="true">
       <path d="M4 18.5 2.8 8l5 3.500L12 4.500l4.2 7 5-3.500L20 18.500z" />
     </svg>
   )

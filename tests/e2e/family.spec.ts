@@ -420,6 +420,34 @@ test('the dots show three weeks for everyone', async () => {
   await expect(track.getByText(/of 3 planned done, \d active day/).first()).toBeVisible()
 })
 
+/** Finds text that is hard to read on its background. It runs in the page. */
+function faintText() {
+  const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+  const rgba = (color: string) => {
+    pen.clearRect(0, 0, 1, 1)
+    pen.fillStyle = color
+    pen.fillRect(0, 0, 1, 1)
+    return [...pen.getImageData(0, 0, 1, 1).data] as [number, number, number, number]
+  }
+  const light = ([r, g, b]: number[]) => {
+    const [x, y, z] = [r!, g!, b!].map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * x! + 0.7152 * y! + 0.0722 * z!
+  }
+  const behind = (e: Element | null): number[] => {
+    if (!e) return [255, 255, 255]
+    const color = rgba(getComputedStyle(e).backgroundColor)
+    return color[3] > 250 ? color : behind(e.parentElement)
+  }
+  return [...document.querySelectorAll('body *')]
+    .filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim()))
+    .filter(e => e.checkVisibility() && e.getBoundingClientRect().width > 2 && !e.closest('script, style, option'))
+    .flatMap(e => {
+      const [a, b] = [light(rgba(getComputedStyle(e).color)), light(behind(e))].sort((x, y) => y - x)
+      const ratio = (a! + 0.05) / (b! + 0.05)
+      return ratio < 4.5 ? [`${ratio.toFixed(1)} ${e.textContent!.trim().slice(0, 40)}`] : []
+    })
+}
+
 for (const width of [320, 390, 768, 1200, 1440]) {
   test(`every screen fits at ${width} px in light and dark`, async () => {
     const page = await nadiaContext.newPage()
@@ -431,6 +459,7 @@ for (const width of [320, 390, 768, 1200, 1440]) {
         await page.screenshot({ path: `test-results/shots/${path.slice(1).replace('/', '-')}-${width}-${colorScheme}.png`, fullPage: true })
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         expect(extra, path).toBeLessThanOrEqual(0)
+        if (width === 390) expect(await page.evaluate(faintText), `${path} in ${colorScheme}`).toEqual([])
       }
       const small = await page.evaluate(() =>
         [...document.querySelectorAll('main button, main select, main input:not(.sr-only), main textarea, nav a')]

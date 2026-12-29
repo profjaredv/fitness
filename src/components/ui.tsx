@@ -4,7 +4,7 @@ const control = 'min-h-12 rounded-xl font-semibold'
 export const primary = `${control} inline-flex w-full items-center justify-center bg-accent px-5 text-lg text-on-accent hover:brightness-95`
 export const secondary = `${control} inline-flex items-center justify-center border-2 border-me px-4 text-me hover:bg-quiet`
 export const input = 'block min-h-12 w-full min-w-0 rounded-xl border border-muted bg-surface px-3 text-base text-ink'
-export const chip = `${control} grid cursor-pointer place-items-center border-2 border-line px-2 text-center has-checked:border-me-solid has-checked:bg-me-solid has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink`
+export const chip = `${control} grid cursor-pointer place-items-center border-2 border-line px-2 text-center has-checked:border-accent has-checked:bg-accent has-checked:text-on-accent has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink`
 
 /** Every screen: a band in the signed-in person's color, with the first card overlapping it. */
 export function Page({

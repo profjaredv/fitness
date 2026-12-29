@@ -143,7 +143,7 @@ function MemberCard(props: CardProps) {
       className={`scroll-mt-4 overflow-hidden rounded-[var(--round)] bg-surface ${open ? 'desk:ring-4 desk:ring-accent' : ''}`}
     >
       <div className="relative">
-        <div className="flex items-center gap-3 bg-person-solid p-4 text-white">
+        <div className="flex items-center gap-3 bg-person-solid p-4 text-on-solid">
           <Avatar name={member.name} />
           <div className="min-w-0 flex-1">
             <NameButton {...props} className="text-3xl break-words" />

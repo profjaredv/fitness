@@ -6,12 +6,11 @@ import type { FamilyTotal } from '@/server/weeks'
 const kinds = {
   pounds: {
     label: 'Pounds lifted', verb: 'Lifted', unit: 'lb', format: formatPounds, compare: comparePounds,
-    empty: 'The first lift of the week starts the count. ', look: 'bg-accent text-on-accent',
+    empty: 'The first lift of the week starts the count. ', look: 'text-accent',
   },
-  // Always dark, so that the bars use the lighter colors.
   miles: {
     label: 'Miles run', verb: 'Run', unit: 'mi', format: formatMiles, compare: compareMiles,
-    empty: 'The first run of the week starts the count. ', look: 'bg-[#1b1e2a] text-white [color-scheme:dark]',
+    empty: 'The first run of the week starts the count. ', look: 'text-[#1fd0e6]',
   },
 }
 
@@ -21,10 +20,10 @@ export function TotalCard({ what, total, thisWeek }: { what: keyof typeof kinds;
   const compared = k.compare(week)
   const most = Math.max(...people.map(p => p.amount), 0.01)
   return (
-    <section aria-label={k.label} className={`rounded-[var(--round)] p-5 ${k.look}`}>
+    <section aria-label={k.label} className={"arena rounded-[var(--round)] p-5"}>
       <div>
         <h2 className="font-semibold">{k.verb} together {thisWeek ? 'this' : 'that'} week</h2>
-        <p className="mt-1 font-display text-6xl leading-none font-extrabold tabular-nums max-[22rem]:text-5xl">
+        <p className={`mt-1 font-display text-6xl leading-none font-extrabold tabular-nums max-[22rem]:text-5xl ${k.look}`}>
           {k.format(week)}
           <span className="ml-2 text-2xl">{k.unit}</span>
         </p>
@@ -41,7 +40,7 @@ export function TotalCard({ what, total, thisWeek }: { what: keyof typeof kinds;
               <span aria-hidden="true">
                 <span
                   className="block h-4 min-w-1 rounded-full"
-                  style={{ width: `${(p.amount / most) * 100}%`, background: what === 'pounds' ? `var(--${p.color}-solid)` : `var(--${p.color})` }}
+                  style={{ width: `${(p.amount / most) * 100}%`, background: `var(--${p.color}-solid)` }}
                 />
               </span>
               <span className="font-semibold tabular-nums">{k.format(p.amount)}</span>
