@@ -186,7 +186,7 @@ This is an official Google API. It verifies workouts from iPhones (through Apple
 - Send only `GET` requests to `health.googleapis.com`, and only to `/v4/users/me/dataTypes/exercise/dataPoints`.
 - Encrypt the refresh token the same way as Tonal's. Disconnecting deletes it and revokes it at Google.
 - Sync nightly with Tonal, when the person taps "Sync now", and when they open Today and the last sync is over an hour old.
-- Save the name, start, minutes, distance, and whether a device measured it. Do not save heart rate, GPS, or calories.
+- Save the name, start, active time, distance, and whether a device measured it. Do not save heart rate, GPS, or calories.
 - **Measured** means Google's recording method is not manual. When the method is unknown, the workout needs a heart rate or a GPS track.
 - Save workouts of every length. A walk counts only toward a planned walk.
 
@@ -245,6 +245,8 @@ Each session's load is `minutes x effort rating`. A session with no rating has a
 - If no sessions were planned, the consistency and effort scores are 0.
 - Tied totals share the same rank.
 - A streak counts consecutive weeks with at least 80% of planned sessions done.
+- Streaks, wins, and badges never change a score. A win needs at least two scored people that week.
+- Badges for the most pounds and miles compare only people who share their workout details.
 - Scores lock on Monday at noon. Only the admin can reopen a week, and the board shows that it was reopened.
 
 ### Test cases

@@ -17,4 +17,19 @@ export function comparePounds(pounds: number) {
   return n === 1 ? `about as much as ${thing.one}` : `about as much as ${n.toLocaleString('en-US')} ${thing.many}`
 }
 
+const routes = [
+  { name: 'a 5K', miles: 3.1 },
+  { name: 'a 10K', miles: 6.2 },
+  { name: 'a half marathon', miles: 13.1 },
+  { name: 'a marathon', miles: 26.2 },
+  { name: 'two marathons', miles: 52.4 },
+  { name: 'four marathons', miles: 104.8 },
+]
+
+/** The longest race that the miles cover, or null when there are too few. */
+export function compareMiles(miles: number) {
+  const route = routes.findLast(r => miles >= r.miles)
+  return route ? `more than ${route.name}` : null
+}
+
 export const formatPounds = (pounds: number) => Math.round(pounds).toLocaleString('en-US')

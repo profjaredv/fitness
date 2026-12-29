@@ -35,6 +35,8 @@ export type WorkoutDetails = {
   volume?: number
   /** A walk counts toward a planned session only when that session is a walk. */
   walk?: boolean
+  /** Exact active seconds from Google Health, for the pace. */
+  seconds?: number
   inProgram?: boolean
   /** Null when Tonal was asked and had no program for this workout. Missing when it was not asked yet. */
   program?: {

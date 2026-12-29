@@ -5,6 +5,7 @@ import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, secondary } from '@/components/ui'
 import { WorkoutForm } from '@/components/workout-form'
 import { isVerified } from '@/lib/scoring'
+import { formatMiles, pace, workoutStats } from '@/lib/stats'
 import { dayName, longDate, pacificDate, weekStartOf } from '@/lib/time'
 import { requireMember } from '@/server/viewer'
 import { getOwnWeek } from '@/server/weeks'
@@ -22,9 +23,11 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const { isOpen } = await getOwnWeek(member.id, weekStartOf(date), new Date())
   const { note = '', volume, program } = workout.details ?? {}
   const synced = workout.source !== 'manual'
+  const average = workout.kind === 'run' ? pace(workout) : null
   const facts = [
     `${workout.minutes} minutes`,
-    workout.source === 'google' && workout.distance !== null && `${workout.distance} miles`,
+    workout.distance !== null && `${formatMiles(workout.distance)} miles`,
+    average && `${average} per mile, average pace`,
     volume && `${volume.toLocaleString('en-US')} pounds lifted`,
     program && [program.name, program.week && `week ${program.week}`, program.day && `day ${program.day}`].filter(Boolean).join(', '),
   ].filter(Boolean)
@@ -35,8 +38,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       <Page title={workout.title} intro={longDate(date)}>
         <Card>
           <p>
-            {workout.minutes} minutes{workout.rating !== null && `, effort ${workout.rating}`}
-            {workout.distance !== null && `, ${workout.distance} miles`}
+            {[...workoutStats(workout), workout.rating !== null && `effort ${workout.rating}`].filter(Boolean).join(', ')}
           </p>
           {note && <p className="mt-2">{note}</p>}
           <p className="mt-3 text-muted">This week is closed, so the workout can no longer change.</p>
@@ -64,8 +66,8 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           <button className={secondary}>Change</button>
         </ActionForm>
       </Card>
-      {synced && (
-        <Card title={{ tonal: 'From Tonal', google: 'From Google Health', import: 'From another app', manual: '' }[workout.source]}>
+      {(synced || average) && (
+        <Card title={{ tonal: 'From Tonal', google: 'From Google Health', import: 'From another app', manual: 'Your run' }[workout.source]}>
           <ul>{facts.map(f => <li key={String(f)}>{f}</li>)}</ul>
           {workout.source === 'import' && <p className="mt-2 text-muted">Tonal imported this workout.</p>}
         </Card>

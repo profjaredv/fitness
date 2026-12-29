@@ -14,6 +14,8 @@ import {
   type WeekFacts,
   type WeekScore,
 } from '../lib/scoring.ts'
+import { type Award, awards, placesGained, streak, wins } from '../lib/awards.ts'
+import { workoutStats } from '../lib/stats.ts'
 import {
   addDays,
   type DateString,
@@ -159,9 +161,17 @@ export type BoardMember = {
   note: string
   /** Pounds lifted this week. Null when this person keeps workout details private from the viewer. */
   pounds: number | null
+  /** Miles run this week. Null when private, like the pounds. */
+  miles: number | null
+  /** Weeks in a row with at least 80% done, finished weeks won, and this week's badges. */
+  streak: number
+  wins: number
+  awards: Award[]
+  /** Places gained since last week, or null. */
+  gained: number | null
   /** Null when this person keeps workout details private from the viewer. */
   workouts:
-    | { id: string; day: string; title: string; minutes: number; rating: number | null; pounds: number | null; verified: boolean }[]
+    | { id: string; day: string; title: string; rating: number | null; kind: Workout['kind']; stats: string[]; verified: boolean }[]
     | null
   /** This week's planned sessions. Everyone sees these, but never the reason for a missed or excused one. */
   sessions: { id: string; day: string; title: string; minutes: number | null; state: Exclude<DayState, 'rest'> }[]
@@ -205,7 +215,15 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
       const status = weekStatus({ ...week.facts, missed: week.missed })
       const canSee = m.id === viewerId || m.showDetails
 
-      return {
+      const pounds = week.workouts.reduce((sum, w) => sum + (w.details?.volume ?? 0), 0)
+      const miles = week.workouts.reduce((sum, w) => sum + (w.kind === 'run' ? (w.distance ?? 0) : 0), 0)
+      // For the badges only. It is taken out again before anything is returned.
+      const race = {
+        planned: week.facts.planned, done: week.facts.done, pounds, miles, shares: m.showDetails,
+        over: today >= addDays(weekStart, 7), paused: isPaused(week.facts),
+      }
+
+      const member = {
         id: m.id,
         name: m.displayName,
         color: m.color,
@@ -237,22 +255,35 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
                   const label = canSee ? `${day}: ${w.title}, ${w.minutes}\u00a0min` : `${day}: a self-reported workout`
                   return { id: w.id, label, mine: w.confirmedBy === viewerId }
                 }),
-        pounds: canSee ? week.workouts.reduce((sum, w) => sum + (w.details?.volume ?? 0), 0) : null,
+        pounds: canSee ? pounds : null,
+        miles: canSee ? miles : null,
         workouts: canSee
           ? week.workouts.map(w => ({
               id: w.id,
               day: dayName(pacificDate(w.startedAt)).slice(0, 3),
               title: w.title,
-              minutes: w.minutes,
+              kind: w.kind,
               rating: w.rating,
-              pounds: w.details?.volume ?? null,
+              stats: workoutStats(w),
               verified: isVerified(w),
             }))
           : null,
       }
+      return { member, race }
     }),
   )
-  return rankByTotal(built)
+  const past = await db.select().from(weeklyScores).where(lt(weeklyScores.weekStart, weekStart))
+  const active = past.filter(w => built.some(b => b.member.id === w.memberId))
+  const before = active.filter(w => w.weekStart === addDays(weekStart, -7))
+  const badges = awards(built.map(b => ({ ...b.race, id: b.member.id })))
+  const won = wins(active)
+  return rankByTotal(built.map(b => ({ ...b.member, race: b.race }))).map(({ race, ...m }) => ({
+    ...m,
+    streak: streak(active.filter(w => w.memberId === m.id), race),
+    wins: won.get(m.id) ?? 0,
+    awards: badges.get(m.id) ?? [],
+    gained: placesGained(before, m.id, m.rank),
+  }))
 }
 
 /** 'off' is a rest day, an excused one, or one still to come with nothing planned. */
@@ -332,11 +363,14 @@ export async function getConsistency(weekStart: DateString, now: Date) {
 export type Consistency = Awaited<ReturnType<typeof getConsistency>>
 
 /**
- * Pounds lifted by everyone, for one week and since the board started. The total includes every active member.
+ * Pounds lifted, or miles run, by everyone, for one week and since the board started. The total includes every active member.
  * A person is named only when they share workout details, or to themselves.
  */
-export async function getFamilyPounds(viewerId: string, weekStart: DateString) {
-  const pounds = sql`(${sessions.details}->>'volume')::numeric`
+export async function getFamilyTotal(what: 'pounds' | 'miles', viewerId: string, weekStart: DateString) {
+  const amount =
+    what === 'pounds'
+      ? sql`(${sessions.details}->>'volume')::numeric`
+      : sql`case when ${sessions.kind} = 'run' then ${sessions.distance} end`
   const inWeek = and(
     gte(sessions.startedAt, pacificInstant(weekStart)),
     lt(sessions.startedAt, pacificInstant(addDays(weekStart, 7))),
@@ -347,8 +381,8 @@ export async function getFamilyPounds(viewerId: string, weekStart: DateString) {
       name: members.displayName,
       color: members.color,
       showDetails: members.showDetails,
-      week: sql`coalesce(sum(${pounds}) filter (where ${inWeek}), 0)`.mapWith(Number),
-      allTime: sql`coalesce(sum(${pounds}), 0)`.mapWith(Number),
+      week: sql`coalesce(sum(${amount}) filter (where ${inWeek}), 0)`.mapWith(Number),
+      allTime: sql`coalesce(sum(${amount}), 0)`.mapWith(Number),
     })
     .from(sessions)
     .innerJoin(members, eq(sessions.memberId, members.id))
@@ -359,11 +393,11 @@ export async function getFamilyPounds(viewerId: string, weekStart: DateString) {
   return {
     week: rows.reduce((sum, r) => sum + r.week, 0),
     allTime: rows.reduce((sum, r) => sum + r.allTime, 0),
-    people: lifted.filter(canSee).map(({ id, name, color, week }) => ({ id, name, color, pounds: week })),
+    people: lifted.filter(canSee).map(({ id, name, color, week }) => ({ id, name, color, amount: week })),
     hidden: lifted.some(r => !canSee(r)),
   }
 }
-export type FamilyPounds = Awaited<ReturnType<typeof getFamilyPounds>>
+export type FamilyTotal = Awaited<ReturnType<typeof getFamilyTotal>>
 
 /** One member's own week, with everything they may see and change. */
 export async function getOwnWeek(memberId: string, weekStart: DateString, now: Date) {
@@ -409,7 +443,7 @@ export async function getActivity(viewerId: string, now: Date, limit = 8) {
       name,
       text:
         showDetails || workout.memberId === viewerId
-          ? `finished ${workout.title}, ${workout.minutes}\u00a0min`
+          ? `finished ${workout.title}, ${workoutStats(workout).join(', ')}`
           : 'finished a session',
       verified: isVerified(workout),
       when: date === today ? 'Today' : dayName(date),

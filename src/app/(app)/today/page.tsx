@@ -7,12 +7,13 @@ import { StatusLabel } from '@/components/icons'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, longDate, pacificDate, weekDates, weekday, weekStartOf } from '@/lib/time'
 import { getCheers } from '@/server/cheers'
+import { chase } from '@/lib/awards'
 import { isVerified } from '@/lib/scoring'
 import { checkInWeek, getCheckIn } from '@/server/check-ins'
 import { syncGoogleIfStale } from '@/server/google'
 import { getNewProgram } from '@/server/sync'
 import { requireMember } from '@/server/viewer'
-import { getActivity, getOwnWeek } from '@/server/weeks'
+import { getActivity, getBoard, getOwnWeek } from '@/server/weeks'
 import { getUnrated, getWorkout } from '@/server/workouts'
 
 export const metadata: Metadata = { title: 'Today' }
@@ -26,7 +27,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const loggedId = (await searchParams).logged
 
   after(() => syncGoogleIfStale(member.id, new Date()))
-  const [week, next, activity, unrated, sent, logged, program, cheers] = await Promise.all([
+  const [week, next, activity, unrated, sent, logged, program, cheers, board] = await Promise.all([
     getOwnWeek(member.id, thisWeek, now),
     getOwnWeek(member.id, addDays(thisWeek, 7), now),
     getActivity(member.id, now),
@@ -35,7 +36,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     typeof loggedId === 'string' && /^[0-9a-f-]{36}$/.test(loggedId) ? getWorkout(member.id, loggedId) : null,
     getNewProgram(member.id, now),
     getCheers(member.id, now),
+    getBoard(member.id, thisWeek, now),
   ])
+  const mine = board.find(m => m.id === member.id)
+  const race = mine?.rank ? chase(board, member.id, false) : null
   const upcoming = [...week.planned, ...next.planned].find(p => p.status === 'planned' && p.date >= today)
 
   const todo: { href: string; text: string }[] = []
@@ -96,6 +100,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           </>
         )}
       </Card>
+
+      {race && (
+        <Link href="/board" className="flex items-center gap-4 rounded-[var(--round)] bg-accent p-4 text-on-accent">
+          <b className="font-display text-5xl leading-none font-extrabold tabular-nums"><span className="sr-only">Rank </span>{mine!.rank}</b>
+          <span className="min-w-0 flex-1 text-lg leading-snug font-semibold">
+            {race}
+            {mine!.streak >= 2 && <span className="block text-base font-normal">You are on a {mine!.streak}-week streak.</span>}
+          </span>
+          <span aria-hidden="true">→</span>
+        </Link>
+      )}
 
       {cheers.length > 0 && (
         <Card title="From your family">

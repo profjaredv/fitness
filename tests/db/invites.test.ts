@@ -5,7 +5,7 @@ import { authUser, memberInvites, members, sessions } from '@/db/schema'
 import { pacificInstant } from '@/lib/time'
 import { acceptInvite, createInvite, emailInvite, readInvite } from '@/server/invites'
 import { addMember, removeMember, seedAdmin } from '@/server/members'
-import { getBoard, getFamilyPounds } from '@/server/weeks'
+import { getBoard, getFamilyTotal } from '@/server/weeks'
 
 const now = pacificInstant('2026-06-10', '20:00')
 const days = (n: number) => new Date(now.getTime() + n * 86_400_000)
@@ -80,14 +80,14 @@ it('adds up everyone\'s pounds and names only people who share details', async (
   await add(admin.id, 'a4', '2026-06-09')
   await add(omar, 'o1', '2026-06-09', 12000)
 
-  const mine = await getFamilyPounds(admin.id, '2026-06-08')
+  const mine = await getFamilyTotal('pounds', admin.id, '2026-06-08')
   expect(mine).toMatchObject({ week: 21000, allTime: 22000, hidden: true })
-  expect(mine.people.map(p => [p.name, p.pounds])).toEqual([['Admin', 9000]])
+  expect(mine.people.map(p => [p.name, p.amount])).toEqual([['Admin', 9000]])
   const board = await getBoard(admin.id, '2026-06-08', now)
   expect(board.find(m => m.name === 'Omar')).toMatchObject({ pounds: null, workouts: null })
 
   await getDb().update(members).set({ showDetails: true }).where(eq(members.id, omar))
-  const shared = await getFamilyPounds(admin.id, '2026-06-08')
+  const shared = await getFamilyTotal('pounds', admin.id, '2026-06-08')
   expect(shared.people.map(p => p.name)).toEqual(['Omar', 'Admin'])
   expect(shared.hidden).toBe(false)
 })

@@ -27,7 +27,7 @@ export default function PrivacyPage() {
         <Card title="Google Health data">
           <ul className={list}>
             <li>With your permission, the board reads your exercise records. It cannot change them.</li>
-            <li>It saves each workout’s name, start time, minutes, and distance, and whether a device measured it.</li>
+            <li>It saves each workout’s name, start time, active time, and distance, and whether a device measured it.</li>
             <li>It checks for a heart rate or GPS track to tell a measured workout from a typed one, and saves neither.</li>
             <li>It uses this only to show your workouts, count them toward your plan, and work out your weekly score.</li>
             <li>It is never sold, used for ads, or used to train AI models.</li>

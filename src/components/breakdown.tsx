@@ -1,8 +1,7 @@
-import { formatPounds } from '@/lib/pounds'
 import type { BoardMember } from '@/server/weeks'
 
 import { Badge } from './badge'
-import { DayMark } from './icons'
+import { DayMark, KindIcon } from './icons'
 import { Support } from './support'
 import { stateNames } from './week-strip'
 
@@ -61,10 +60,9 @@ export function Breakdown({ member, viewerId }: { member: BoardMember; viewerId:
           {workouts.map(w => (
             <li key={w.id} className="flex flex-wrap items-baseline gap-x-3 border-b border-line py-2">
               <span className="w-9 text-muted">{w.day}</span>
-              <span className="flex-1 font-semibold">{w.title}</span>
-              <span className="text-muted tabular-nums">
-                {w.minutes} min{w.rating === null ? ', not rated' : `, effort ${w.rating}`}
-                {w.pounds ? `, ${formatPounds(w.pounds)} lb` : ''}
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold"><KindIcon kind={w.kind} />{w.title}</span>
+              <span className="w-full pl-12 tabular-nums">
+                {[...w.stats, w.rating === null ? 'not rated' : `effort ${w.rating}`].join(', ')}
               </span>
               <span className="w-full pl-12 text-sm"><Badge verified={w.verified} /></span>
             </li>

@@ -399,8 +399,8 @@ test('the dots show three weeks for everyone', async () => {
         (date_trunc('week', now() at time zone 'America/Los_Angeles')::date - 7 * w + d) as date
       from members m, generate_series(1, 2) w, unnest(array[0, 2, 5]) d where m.active
     ), trained as (
-      insert into sessions (member_id, source, external_id, kind, title, started_at, minutes, verified)
-      select member_id, 'google', 'h' || w || d, 'run', 'Run', (date + time '12:00') at time zone 'America/Los_Angeles', 30, true
+      insert into sessions (member_id, source, external_id, kind, title, started_at, minutes, distance, verified)
+      select member_id, 'google', 'h' || w || d, 'run', 'Run', (date + time '12:00') at time zone 'America/Los_Angeles', 30, 3.2, true
       from days where (n * w + d) % 4 <> 0 returning id, member_id, external_id
     )
     insert into planned_sessions (member_id, date, title, kind, status, session_id)
@@ -413,6 +413,8 @@ test('the dots show three weeks for everyone', async () => {
     from members, generate_series(0, 6, 2) d where display_name = 'Omar'`)
   await db.end()
   await nadia.goto('/board')
+  await expect(nadia.getByRole('region', { name: 'Podium' }).getByRole('link')).toHaveCount(3)
+  await expect(nadia.getByText(/^You (lead|are)/)).toBeVisible()
   const track = nadia.getByRole('region', { name: 'Consistency' }).locator('details', { hasText: 'Nadia' })
   await track.getByText('Nadia').tap()
   await expect(track.getByText(/of 3 planned done, \d active day/).first()).toBeVisible()

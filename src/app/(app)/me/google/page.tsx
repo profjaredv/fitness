@@ -118,7 +118,7 @@ export default async function GooglePage({ searchParams }: { searchParams: Promi
 
       <Card title="What the board reads">
         <ul className="list-disc space-y-2 pl-5">
-          <li>It saves each workout’s name, start time, minutes, and distance, and whether a device measured it.</li>
+          <li>It saves each workout’s name, start time, active time, and distance, and whether a device measured it.</li>
           <li>It checks for a heart rate or GPS track to tell a measured workout from a typed one. It does not save them.</li>
           <li>Workouts of any length count. A walk fills a planned session only if you planned a walk.</li>
           <li>Your family sees names and minutes only if you share your workout details.</li>

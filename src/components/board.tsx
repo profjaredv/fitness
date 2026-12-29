@@ -2,10 +2,13 @@
 
 import { useState } from 'react'
 import { formatPounds } from '@/lib/pounds'
+import { formatMiles } from '@/lib/stats'
 import type { Activity, BoardMember } from '@/server/weeks'
+import { Awards } from './awards'
 import { Badge } from './badge'
 import { Breakdown } from './breakdown'
 import { StatusLabel } from './icons'
+import { Avatar } from './podium'
 import { StripKey, WeekStrip } from './week-strip'
 
 type Week = { dates: string[]; today: string }
@@ -135,15 +138,18 @@ function MemberCard(props: CardProps) {
   const { member, open, week } = props
   return (
     <li
+      id={`card-${member.id}`}
       style={personStyle(member)}
-      className={`overflow-hidden rounded-[var(--round)] bg-surface ${open ? 'desk:ring-4 desk:ring-accent' : ''}`}
+      className={`scroll-mt-4 overflow-hidden rounded-[var(--round)] bg-surface ${open ? 'desk:ring-4 desk:ring-accent' : ''}`}
     >
       <div className="relative">
         <div className="flex items-center gap-3 bg-person-solid p-4 text-white">
+          <Avatar name={member.name} />
           <div className="min-w-0 flex-1">
             <NameButton {...props} className="text-3xl break-words" />
             <p className="mt-1.5">
               {member.rank ? `Rank ${member.rank}` : 'Not ranked'}
+              {member.gained ? `, ${member.gained > 0 ? 'up' : 'down'} ${Math.abs(member.gained)}` : ''}
               {member.reopened && ', reopened by the admin'}
             </p>
           </div>
@@ -151,12 +157,14 @@ function MemberCard(props: CardProps) {
         </div>
         <div className="p-4">
           <WeekStrip days={member.days} dates={week.dates} today={week.today} />
+          <Awards member={member} />
           <div className="mt-4 flex items-end justify-between gap-4">
             <div className="min-w-0">
               <PlanLabel member={member} />
               <p className="text-muted">
                 {count(member)}
                 {member.pounds ? `, ${formatPounds(member.pounds)}\u00a0lb lifted` : ''}
+                {member.miles ? `, ${formatMiles(member.miles)}\u00a0mi run` : ''}
               </p>
             </div>
             {member.status && (

@@ -58,6 +58,7 @@ export function toGoogleWorkout(point: GoogleExercise) {
     title: e.displayName?.trim().slice(0, 60) || 'Workout',
     startedAt,
     minutes,
+    seconds: Math.round(seconds),
     distance: miles > 0 && miles <= 500 ? miles : null,
     verified: wasMeasured(point),
     walk,
@@ -164,7 +165,7 @@ async function syncClaimed(connection: Connection, now: Date) {
 
   let added = 0
   await save(async tx => {
-    for (const { walk, externalId, kind, title, startedAt, minutes, distance, verified: measured } of workouts) {
+    for (const { walk, externalId, kind, title, startedAt, minutes, seconds, distance, verified: measured } of workouts) {
       const workout = { externalId, kind, title, startedAt, minutes, distance, verified: measured }
       const [saved] = await tx
         .select()
@@ -183,18 +184,23 @@ async function syncClaimed(connection: Connection, now: Date) {
         const verified = saved.countsSeparately ? saved.verified : measured
         const changed =
           saved.title !== title || saved.minutes !== minutes || saved.startedAt.getTime() !== startedAt.getTime() ||
-          saved.distance !== distance || saved.verified !== verified
+          saved.distance !== distance || saved.verified !== verified ||
+          saved.details?.seconds !== seconds
         if (changed && open) {
           await tx
             .update(sessions)
-            .set({ title, minutes, startedAt, verified, distance: distance ?? saved.distance })
+            .set({
+              title, minutes, startedAt, verified,
+              distance: distance ?? saved.distance,
+              details: { ...saved.details, seconds },
+            })
             .where(eq(sessions.id, saved.id))
         }
         continue
       }
       const [row] = await tx
         .insert(sessions)
-        .values({ memberId, source: 'google', ...workout, details: walk ? { walk } : null })
+        .values({ memberId, source: 'google', ...workout, details: { seconds, ...(walk && { walk }) } })
         .returning()
       added++
       const counted = await mergeCopies(tx, row!)
