@@ -4,8 +4,13 @@ import { DayMark } from './icons'
 const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
+export const stateNames: Record<DayState, string> = {
+  done: 'done', reported: 'self-reported', planned: 'planned', missed: 'missed', excused: 'excused', rest: 'rest',
+}
+
 const fill: Record<DayState, string> = {
   done: 'bg-person text-on-person',
+  reported: 'text-person',
   planned: 'text-person',
   missed: 'text-person',
   excused: 'hatch text-person',
@@ -15,7 +20,7 @@ const fill: Record<DayState, string> = {
 /** The signature element: Monday to Sunday, the same on every screen. */
 export function WeekStrip({ days, dates, today }: { days: DayState[]; dates: string[]; today: string }) {
   const label = days
-    .map((state, i) => `${names[i]}${dates[i] === today ? ' (today)' : ''}: ${state}`)
+    .map((state, i) => `${names[i]}${dates[i] === today ? ' (today)' : ''}: ${stateNames[state]}`)
     .join(', ')
 
   return (
@@ -58,13 +63,13 @@ function DayLetter({ letter, today }: { letter: string; today: boolean }) {
 }
 
 export function StripKey() {
-  const items: DayState[] = ['done', 'planned', 'missed', 'excused', 'rest']
+  const items: DayState[] = ['done', 'reported', 'planned', 'missed', 'excused', 'rest']
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
       {items.map(state => (
-        <li key={state} className="flex items-center gap-1 capitalize">
+        <li key={state} className="flex items-center gap-1">
           <DayMark state={state} className="size-4" />
-          {state}
+          <span className="inline-block first-letter:uppercase">{stateNames[state]}</span>
         </li>
       ))}
     </ul>

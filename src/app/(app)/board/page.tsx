@@ -27,7 +27,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   return (
     <Page title="Board" wide nav={<WeekNav path="/board" week={week} current={current} max={current} />}>
       <PoundsCard pounds={pounds} thisWeek={week === current} />
-      <Board key={week} members={members} activity={activity} week={{ dates: weekDates(week), today }} />
+      <Board key={week} viewerId={viewer.id} members={members} activity={activity} week={{ dates: weekDates(week), today }} />
     </Page>
   )
 }

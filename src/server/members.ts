@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb, type Tx } from '../db/index.ts'
-import { authUser, memberInvites, members, tonalConnections } from '../db/schema.ts'
+import { authUser, googleConnections, memberInvites, members, tonalConnections } from '../db/schema.ts'
 import { UserError } from './guard.ts'
 
 export const colors = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'] as const
@@ -73,6 +73,7 @@ export function removeMember(adminId: string, memberId: string) {
     await tx.update(members).set({ active: false, isAdmin: false }).where(eq(members.id, memberId))
     await tx.delete(memberInvites).where(eq(memberInvites.memberId, memberId))
     await tx.delete(tonalConnections).where(eq(tonalConnections.memberId, memberId))
+    await tx.delete(googleConnections).where(eq(googleConnections.memberId, memberId))
     if (member.userId) await tx.delete(authUser).where(eq(authUser.id, member.userId))
   })
 }
@@ -90,10 +91,14 @@ export function listMembers() {
       tonal: tonalConnections.status,
       tonalError: tonalConnections.lastError,
       tonalSyncedAt: tonalConnections.lastSyncedAt,
+      google: googleConnections.status,
+      googleError: googleConnections.lastError,
+      googleSyncedAt: googleConnections.lastSyncedAt,
     })
     .from(members)
     .leftJoin(authUser, eq(members.userId, authUser.id))
     .leftJoin(tonalConnections, eq(tonalConnections.memberId, members.id))
+    .leftJoin(googleConnections, eq(googleConnections.memberId, members.id))
     .where(eq(members.active, true))
     .orderBy(asc(members.createdAt))
 }

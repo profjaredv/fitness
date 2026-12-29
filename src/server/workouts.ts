@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getDb, type Tx } from '../db/index.ts'
 import { plannedSessions, sessions } from '../db/schema.ts'
 import { pickMatch, sameWorkout, sourceOrder } from '../lib/matching.ts'
+import { isVerified } from '../lib/scoring.ts'
 import { addDays, lockTime, pacificDate, pacificInstant, weekStartOf } from '../lib/time.ts'
 import { asMember, assertWeekOpen, UserError } from './guard.ts'
 import { kindField } from './plans.ts'
@@ -79,14 +80,40 @@ const claimedBy = (tx: Tx, memberId: string, sessionId: string) =>
     .from(plannedSessions)
     .where(and(eq(plannedSessions.memberId, memberId), eq(plannedSessions.sessionId, sessionId)))
 
-/** Counts a workout toward a planned session, unless it already counts toward one. The caller checks that the week is open. */
+/** Planned sessions in the workout's week that only a self-reported workout counts toward. */
+async function heldByUnverified(tx: Tx, workout: Workout) {
+  const week = weekStartOf(pacificDate(workout.startedAt))
+  const rows = await tx
+    .select({ planned: plannedSessions, by: sessions })
+    .from(plannedSessions)
+    .innerJoin(sessions, eq(plannedSessions.sessionId, sessions.id))
+    .where(
+      and(
+        eq(plannedSessions.memberId, workout.memberId),
+        gte(plannedSessions.date, week),
+        lt(plannedSessions.date, addDays(week, 7)),
+        eq(plannedSessions.status, 'done'),
+      ),
+    )
+  return rows.filter(r => !isVerified(r.by)).map(r => r.planned)
+}
+
+/**
+ * Counts a workout toward a planned session, unless it already counts toward one. A verified workout can take
+ * the place of a self-reported one. The caller checks that the week is open.
+ */
 export async function autoMatch(tx: Tx, workout: Workout, preferredId: string | null = null) {
   if ((await claimedBy(tx, workout.memberId, workout.id)).length > 0) return
-  const open = await openSessions(tx, workout.memberId, workout.startedAt)
+  const open = [
+    ...(await openSessions(tx, workout.memberId, workout.startedAt)),
+    ...(isVerified(workout) ? await heldByUnverified(tx, workout) : []),
+  ].filter(p => !workout.details?.walk || /\b(walk|walking|hike|steps)\b/i.test(p.title))
   const match =
     open.find(p => p.id === preferredId) ??
     pickMatch({ date: pacificDate(workout.startedAt), kind: workout.kind }, open)
-  if (match) await claim(tx, match, workout.id)
+  if (!match) return
+  if (match.sessionId) await tx.update(sessions).set({ planId: null }).where(eq(sessions.id, match.sessionId))
+  await claim(tx, match, workout.id)
 }
 
 /**
@@ -101,7 +128,7 @@ export async function mergeCopies(tx: Tx, workout: Workout): Promise<Workout> {
     .where(
       and(
         eq(sessions.memberId, workout.memberId),
-        ne(sessions.source, workout.source),
+        ne(sessions.id, workout.id),
         gte(sessions.startedAt, new Date(workout.startedAt.getTime() - day)),
         lt(sessions.startedAt, new Date(workout.startedAt.getTime() + day)),
         isNull(sessions.deletedAt),
@@ -116,9 +143,11 @@ export async function mergeCopies(tx: Tx, workout: Workout): Promise<Workout> {
 
   let current = workout
   for (const { other, same } of candidates) {
-    const [keep, copy] = sourceOrder[current.source] < sourceOrder[other.source] ? [current, other] : [other, current]
+    // Between two records from Google Health, a measured one wins.
+    const order = (w: Workout) => sourceOrder[w.source] * 2 + Number(!w.verified)
+    const [keep, copy] = order(current) < order(other) ? [current, other] : [other, current]
     if (same === 'day') {
-      // Two logs on a day with one Tonal workout: only one of them can be its copy.
+      // Two logs on a day with one recorded workout: only one of them can be its copy.
       const [taken] = await tx
         .select({ id: sessions.id })
         .from(sessions)
@@ -137,6 +166,8 @@ export async function mergeCopies(tx: Tx, workout: Workout): Promise<Workout> {
         rating: keep.rating ?? copy.rating,
         distance: keep.distance ?? copy.distance,
         planId: keep.planId ?? copy.planId,
+        // Someone who confirmed one record confirmed the workout.
+        confirmedBy: keep.confirmedBy ?? copy.confirmedBy,
         details: { ...copy.details, ...keep.details },
       })
       .where(eq(sessions.id, keep.id))
@@ -178,6 +209,7 @@ export function matchToday(memberId: string, now: Date) {
     for (const workout of mine) {
       if ((await claimedBy(tx, memberId, workout.id)).length > 0) continue
       // Only today's sessions, so that a workout from before the plan cannot use up a later one.
+      if (workout.details?.walk) continue
       const open = (await openSessions(tx, memberId, workout.startedAt)).filter(p => p.date === today)
       const match = pickMatch({ date: today, kind: workout.kind }, open)
       if (match) await claim(tx, match, workout.id)
@@ -194,9 +226,15 @@ export function splitCopy(memberId: string, copyId: string, now: Date) {
       .where(and(eq(sessions.id, copyId), eq(sessions.memberId, memberId), isNull(sessions.deletedAt)))
     if (!copy?.duplicateOf) throw new UserError('That workout already counts.')
     await assertWeekOpen(tx, memberId, weekStartOf(pacificDate(copy.startedAt)), now)
+    const [kept] = await tx.select().from(sessions).where(eq(sessions.id, copy.duplicateOf))
+    // Nobody does two workouts at once, so a separated copy cannot count as measured, and a confirmation
+    // that came from the copy goes back with it.
+    if (kept && copy.confirmedBy && kept.confirmedBy === copy.confirmedBy) {
+      await tx.update(sessions).set({ confirmedBy: null }).where(eq(sessions.id, kept.id))
+    }
     const [back] = await tx
       .update(sessions)
-      .set({ duplicateOf: null, countsSeparately: true, planId: null })
+      .set({ duplicateOf: null, countsSeparately: true, planId: null, verified: false })
       .where(eq(sessions.id, copyId))
       .returning()
     await autoMatch(tx, back!)
@@ -255,10 +293,21 @@ export function updateWorkout(memberId: string, id: string, input: WorkoutInput,
   return asMember(memberId, async tx => {
     const workout = await findWorkout(tx, memberId, id, now)
     const { rating, distance, note } = input
-    // The name, type, and minutes of a synced workout come from Tonal.
-    const changes =
-      workout.source === 'manual' ? fields(input) : { rating, distance, details: { ...workout.details, note } }
-    await tx.update(sessions).set(changes).where(eq(sessions.id, id))
+    const byHand = workout.source === 'manual'
+    // The name, type, and minutes of a synced workout come from its app. So does a distance that Google Health measured.
+    const changes = byHand
+      ? fields(input)
+      : {
+          rating,
+          distance: workout.source === 'google' ? (workout.distance ?? distance) : distance,
+          details: { ...workout.details, note },
+        }
+    // A confirmation covers what the other person saw, so a different workout needs a new one.
+    const different =
+      byHand &&
+      (input.minutes !== workout.minutes || input.kind !== workout.kind || (input.title || workout.title) !== workout.title ||
+        input.distance !== workout.distance || (input.pounds ?? null) !== (workout.details?.volume ?? null))
+    await tx.update(sessions).set({ ...changes, ...(different && { confirmedBy: null }) }).where(eq(sessions.id, id))
   })
 }
 
@@ -281,6 +330,24 @@ export function deleteWorkout(memberId: string, id: string, now: Date) {
     await findWorkout(tx, memberId, id, now)
     await release(tx, memberId, id)
     await tx.update(sessions).set({ deletedAt: now }).where(eq(sessions.id, id))
+  })
+}
+
+/** Another family member vouches for a workout that no device measured, or takes that back. */
+export async function setConfirmed(viewerId: string, workoutId: string, on: boolean, now: Date) {
+  const [found] = await getDb().select({ memberId: sessions.memberId }).from(sessions).where(eq(sessions.id, workoutId))
+  if (!found) throw new UserError('That workout was not found.')
+  if (found.memberId === viewerId) throw new UserError('Someone else has to confirm your workout.')
+  await asMember(found.memberId, async tx => {
+    const workout = await findWorkout(tx, found.memberId, workoutId, now)
+    if (workout.verified) throw new UserError('That workout is already verified.')
+    if (on ? workout.confirmedBy : workout.confirmedBy !== viewerId) return
+    const [updated] = await tx
+      .update(sessions)
+      .set({ confirmedBy: on ? viewerId : null })
+      .where(eq(sessions.id, workoutId))
+      .returning()
+    if (on) await autoMatch(tx, updated!)
   })
 }
 
@@ -322,5 +389,12 @@ export async function getRecentWorkouts(memberId: string, limit: number) {
 /** Workouts that still need an effort rating, in weeks that have not closed. */
 export async function getUnrated(memberId: string, now: Date) {
   const recent = await getRecentWorkouts(memberId, 30)
-  return recent.filter(w => w.rating === null && now < lockTime(weekStartOf(pacificDate(w.startedAt))))
+  const waiting = recent.filter(w => w.rating === null && now < lockTime(weekStartOf(pacificDate(w.startedAt))))
+  if (!waiting.some(w => w.details?.walk)) return waiting
+  // An everyday walk is worth rating only when it was planned.
+  const planned = await getDb()
+    .select({ id: plannedSessions.sessionId })
+    .from(plannedSessions)
+    .where(inArray(plannedSessions.sessionId, waiting.map(w => w.id)))
+  return waiting.filter(w => !w.details?.walk || planned.some(p => p.id === w.id))
 }

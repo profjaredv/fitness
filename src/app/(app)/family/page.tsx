@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
-import { addMemberAction, closeWeekAction, emailInviteAction, removeMemberAction, reopenWeekAction, setTonalEnabledAction } from '../actions'
+import { addMemberAction, closeWeekAction, emailInviteAction, removeMemberAction, reopenWeekAction, setTonalEnabledAction, setVerifiedOnlyAction } from '../actions'
 import { InviteLink } from '@/components/invite-link'
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, primary, secondary } from '@/components/ui'
-import { pacificDate, pacificInput, shortDate, weekLabel } from '@/lib/time'
+import { addDays, pacificDate, pacificInput, shortDate, weekLabel, weekStartOf } from '@/lib/time'
 import { listMembers } from '@/server/members'
 import { getTonalSettings } from '@/server/tonal'
 import { requireAdmin } from '@/server/viewer'
-import { closeDueWeeks, getHistory } from '@/server/weeks'
+import { closeDueWeeks, getHistory, getVerifiedFrom } from '@/server/weeks'
 
 export const metadata: Metadata = { title: 'Family' }
 
@@ -15,8 +15,10 @@ export default async function FamilyPage() {
   const admin = await requireAdmin()
   const now = new Date()
   await closeDueWeeks(now)
-  const [members, tonal] = await Promise.all([listMembers(), getTonalSettings(now)])
+  const [members, tonal, verifiedFrom] = await Promise.all([listMembers(), getTonalSettings(now), getVerifiedFrom()])
   const histories = await Promise.all(members.map(m => getHistory(m.id)))
+
+  const unlinked = members.filter(m => m.tonal !== 'connected' && m.google !== 'connected').map(m => m.name)
 
   return (
     <Page title="Family" intro="Only the admin can see this screen.">
@@ -31,7 +33,10 @@ export default async function FamilyPage() {
               {m.signedIn ? 'Has signed in.' : 'Has not signed in yet.'}{' '}
               {m.tonal === 'connected' ? 'Tonal is connected.' : m.tonal ? 'Tonal needs to be reconnected.' : 'Tonal is not connected.'}
               {m.tonalSyncedAt && ` Last synced ${shortDate(pacificDate(m.tonalSyncedAt))}.`}
-              {m.tonalError && ` The last sync failed at ${m.tonalError}.`}
+              {m.google === 'connected' ? ' Google Health is connected.' : m.google ? ' Google Health needs to be reconnected.' : ' Google Health is not connected.'}
+              {m.googleSyncedAt && ` Last synced ${shortDate(pacificDate(m.googleSyncedAt))}.`}
+              {m.googleError && ` The last Google sync failed at ${m.googleError}.`}
+              {m.tonalError && ` The last Tonal sync failed at ${m.tonalError}.`}
             </p>
             {!m.signedIn && (
               <div className="mt-3 space-y-3">
@@ -81,6 +86,31 @@ export default async function FamilyPage() {
           </Card>
         )
       })}
+      <Card title="Count only verified workouts">
+        <p>
+          {!verifiedFrom
+            ? 'Right now, every workout earns points. Start this when everyone is connected.'
+            : verifiedFrom > pacificDate(now)
+              ? `This starts on Monday, ${shortDate(verifiedFrom)}. This week does not change.`
+              : `On since ${shortDate(verifiedFrom)}. Self-reported workouts earn points only after someone else confirms them.`}
+        </p>
+        {unlinked.length > 0 && (
+          <p className="mt-2 text-muted">
+            No connected device or app yet: {unlinked.join(', ')}. The family would have to confirm their workouts.
+          </p>
+        )}
+        <div className="mt-3">
+          <ActionForm
+            action={setVerifiedOnlyAction}
+            confirm={verifiedFrom && verifiedFrom <= pacificDate(now) ? 'Stop this? Self-reported workouts from this week will earn points again.' : undefined}
+          >
+            <input type="hidden" name="on" value={verifiedFrom ? 'no' : 'yes'} />
+            <button className={secondary}>
+              {verifiedFrom ? 'Count every workout' : `Start on Monday, ${shortDate(addDays(weekStartOf(pacificDate(now)), 7))}`}
+            </button>
+          </ActionForm>
+        </div>
+      </Card>
       <Card title="Tonal for everyone">
         <p>
           {tonal.enabled

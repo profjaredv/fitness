@@ -57,7 +57,7 @@ export default async function TonalPage() {
               <li>Tonal’s terms may not allow it, and Tonal could act against your account.</li>
               <li>Your password goes to Tonal once and is not saved. The board keeps an encrypted token instead.</li>
               <li>Do not connect an account that belongs to anyone under 15.</li>
-              <li>You can skip this. Logging by hand earns the same points.</li>
+              <li>You can skip this. Google Health also verifies workouts, or a family member can confirm what you log.</li>
             </ul>
           </Card>
           <Card title="Your Tonal account">

@@ -50,7 +50,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     {date === today && ' (today)'} <span className="font-body text-base font-normal text-muted">{shortDate(date)}</span>
                   </h2>
                   {rows.map(p => (
-                    <PlannedRow key={p.id} planned={p} today={today} isOpen={week.isOpen} passes={passes[i]!} />
+                    <PlannedRow key={p.id} planned={p} today={today} isOpen={week.isOpen} passes={passes[i]!} reported={week.reported.has(p.id)} />
                   ))}
                 </li>
               )

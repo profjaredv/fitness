@@ -44,7 +44,7 @@ test.afterAll(async () => {
 })
 
 test('every screen sends a signed-out visitor to sign in', async ({ page, request }) => {
-  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal']) {
+  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal', '/me/google']) {
     await page.goto(path)
     await expect(page, path).toHaveURL(/\/sign-in$/)
   }
@@ -181,6 +181,53 @@ test('the board ranks people and hides private details', async () => {
   await expect(admin.getByText('Not ranked').first()).toBeVisible()
 })
 
+test('someone else confirms a typed workout and sends encouragement', async () => {
+  await expect(admin.getByText('Hill repeats').filter({ visible: true })).toBeVisible()
+  await admin.getByRole('button', { name: /^Confirm .*a self-reported workout/ }).filter({ visible: true }).tap()
+  await expect(admin.getByText('You confirmed this.').filter({ visible: true })).toBeVisible()
+  await admin.getByRole('button', { name: 'You’ve got this!' }).filter({ visible: true }).tap()
+  await expect(admin.getByText('Sent.').filter({ visible: true })).toBeVisible()
+  await admin.screenshot({ path: 'test-results/shots/support-390.png', fullPage: true })
+  await nadia.goto('/today')
+  await expect(nadia.getByText('Admin: You’ve got this!')).toBeVisible()
+  await expect(nadia.getByText('Verified').first()).toBeVisible()
+})
+
+test('Google Health opens Google\'s own screen and refuses an answer nobody asked for', async ({ request }) => {
+  const url = 'http://localhost:3100'
+  const elsewhere = await nadiaContext.request.post('/api/google/connect', { headers: { Origin: 'https://evil.example' }, maxRedirects: 0 })
+  expect(elsewhere.status()).toBe(403)
+  const outsider = await request.post('/api/google/connect', { headers: { Origin: url }, maxRedirects: 0 })
+  expect(outsider.headers().location).toBe(`${url}/sign-in`)
+
+  // Stops the redirect here, so that tests never contact Google.
+  let asked = ''
+  await nadia.route('**/api/google/connect', async route => {
+    const response = await route.fetch({ maxRedirects: 0 })
+    asked = response.headers().location ?? ''
+    const { 'set-cookie': cookie = '' } = response.headers()
+    await route.fulfill({ status: 200, contentType: 'text/html', headers: { 'set-cookie': cookie }, body: 'Google' })
+  })
+  await nadia.goto('/me')
+  await nadia.getByRole('link', { name: 'Connect Google Health' }).tap()
+  await nadia.getByRole('button', { name: 'Connect Google Health' }).tap()
+  await expect.poll(() => asked).toContain('https://accounts.google.com/')
+  expect(asked).toContain('googlehealth.activity_and_fitness.readonly')
+  const state = new URL(asked).searchParams.get('state')
+  await nadia.goto(`/api/google/callback?state=${state}&error=access_denied`)
+  await expect(nadia.getByText('the permission was not given')).toBeVisible()
+  await nadia.goto(`/api/google/callback?state=${state}&code=stolen`)
+  await expect(nadia.getByText('Try connecting again')).toBeVisible()
+})
+
+test('the admin can start counting only verified workouts', async () => {
+  await admin.goto('/family')
+  await admin.getByRole('button', { name: /^Start on Monday/ }).tap()
+  await expect(admin.getByText('This week does not change.')).toBeVisible()
+  await admin.getByRole('button', { name: 'Count every workout' }).tap()
+  await expect(admin.getByText('every workout earns points')).toBeVisible()
+})
+
 test('a form keeps what was typed when it cannot save', async () => {
   await nadia.goto('/log')
   await nadia.getByText('Name, distance, and more').tap()
@@ -269,8 +316,8 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
     program: { id: 'prog-1', name: 'Strong Start', coach: 'Coach Rowan', week: 1, day: 1, weeks: 4, perWeek: 3 },
   }
   await db.query(
-    `insert into sessions (member_id, source, external_id, kind, title, started_at, minutes, details)
-     values ($1, 'tonal', 'a1', 'tonal', 'Upper Body', now(), 40, $2)`,
+    `insert into sessions (member_id, source, external_id, kind, title, started_at, minutes, verified, details)
+     values ($1, 'tonal', 'a1', 'tonal', 'Upper Body', now(), 40, true, $2)`,
     [rows[0].id, JSON.stringify(details)],
   )
   await db.end()
@@ -310,7 +357,7 @@ for (const width of [320, 390, 768, 1200, 1440]) {
   test(`every screen fits at ${width} px in light and dark`, async () => {
     const page = await nadiaContext.newPage()
     await page.setViewportSize({ width, height: 844 })
-    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/check-in']) {
+    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/me/google', '/check-in']) {
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
         await page.goto(path)

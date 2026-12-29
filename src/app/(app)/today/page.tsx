@@ -1,11 +1,15 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { after } from 'next/server'
 import { FamilyActivity } from '@/components/board'
 import { Card, Page, primary } from '@/components/ui'
 import { StatusLabel } from '@/components/icons'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, longDate, pacificDate, weekDates, weekday, weekStartOf } from '@/lib/time'
+import { getCheers } from '@/server/cheers'
+import { isVerified } from '@/lib/scoring'
 import { checkInWeek, getCheckIn } from '@/server/check-ins'
+import { syncGoogleIfStale } from '@/server/google'
 import { getNewProgram } from '@/server/sync'
 import { requireMember } from '@/server/viewer'
 import { getActivity, getOwnWeek } from '@/server/weeks'
@@ -21,7 +25,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const checkIn = checkInWeek(now)
   const loggedId = (await searchParams).logged
 
-  const [week, next, activity, unrated, sent, logged, program] = await Promise.all([
+  after(() => syncGoogleIfStale(member.id, new Date()))
+  const [week, next, activity, unrated, sent, logged, program, cheers] = await Promise.all([
     getOwnWeek(member.id, thisWeek, now),
     getOwnWeek(member.id, addDays(thisWeek, 7), now),
     getActivity(member.id, now),
@@ -29,6 +34,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     checkIn ? getCheckIn(member.id, checkIn) : null,
     typeof loggedId === 'string' && /^[0-9a-f-]{36}$/.test(loggedId) ? getWorkout(member.id, loggedId) : null,
     getNewProgram(member.id, now),
+    getCheers(member.id, now),
   ])
   const upcoming = [...week.planned, ...next.planned].find(p => p.status === 'planned' && p.date >= today)
 
@@ -53,6 +59,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             {logged.match
               ? `It counts toward ${dayName(logged.match.date)}: ${logged.match.title}.`
               : 'It is an extra session, not part of your plan.'}{' '}
+            {!isVerified(logged.workout) && 'It is self-reported until someone in the family confirms it. '}
             <Link href={`/workouts/${logged.workout.id}`} className="inline-block py-3 font-semibold underline">
               Change
             </Link>
@@ -89,6 +96,19 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           </>
         )}
       </Card>
+
+      {cheers.length > 0 && (
+        <Card title="From your family">
+          <ul className="space-y-2">
+            {cheers.map(c => (
+              <li key={c.id} className="flex items-center gap-3 text-lg">
+                <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ background: `var(--${c.color})` }} />
+                <span className="min-w-0 break-words"><b>{c.from}:</b> {c.text}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {todo.length > 0 && (
         <Card title="To do">

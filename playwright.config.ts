@@ -23,6 +23,8 @@ export default defineConfig({
       BETTER_AUTH_URL: url,
       BETTER_AUTH_SECRET: 'only-for-tests-only-for-tests-only-for-tests',
       TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
+      GOOGLE_CLIENT_ID: 'test-client',
+      GOOGLE_CLIENT_SECRET: 'test-secret',
       EMAIL_OUTBOX_FILE: '.outbox.e2e.jsonl',
     },
   },

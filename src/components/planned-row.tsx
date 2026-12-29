@@ -9,7 +9,8 @@ import { ActionForm } from './action-form'
 import { DayMark } from './icons'
 import { Field, input, secondary } from './ui'
 
-function summary(p: Planned, today: string): { state: DayState; text: string } {
+function summary(p: Planned, today: string, reported: boolean): { state: DayState; text: string } {
+  if (reported) return { state: 'reported', text: 'Self-reported. Ask someone in the family to confirm it on the Board.' }
   if (p.status === 'done') return { state: 'done', text: 'Done' }
   if (p.status === 'excused') return { state: 'excused', text: `Excused: ${excuseReasons[p.reason as keyof typeof excuseReasons]}` }
   if (p.status === 'moved') return { state: 'missed', text: 'Moved to the next week' }
@@ -18,8 +19,8 @@ function summary(p: Planned, today: string): { state: DayState; text: string } {
 }
 
 /** One planned session. Opening it shows only the changes that the rules allow right now. */
-export function PlannedRow({ planned: p, today, isOpen, passes }: { planned: Planned; today: string; isOpen: boolean; passes: number }) {
-  const { state, text } = summary(p, today)
+export function PlannedRow({ planned: p, today, isOpen, passes, reported }: { planned: Planned; today: string; isOpen: boolean; passes: number; reported: boolean }) {
+  const { state, text } = summary(p, today, reported)
   const start = weekStartOf(p.date)
   const notStarted = today < start
   const unfinished = isOpen && (p.status === 'planned' || p.status === 'missed')

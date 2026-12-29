@@ -32,6 +32,8 @@ export type WorkoutDetails = {
   note?: string
   /** Pounds lifted, from Tonal or typed in. */
   volume?: number
+  /** A walk counts toward a planned session only when that session is a walk. */
+  walk?: boolean
   inProgram?: boolean
   /** Null when Tonal was asked and had no program for this workout. Missing when it was not asked yet. */
   program?: {
@@ -49,8 +51,9 @@ export const activityKind = pgEnum('activity_kind', ['tonal', 'run', 'other'])
 export const planSource = pgEnum('plan_source', ['tonal', 'manual'])
 export const planStatus = pgEnum('plan_status', ['active', 'finished', 'archived'])
 export const plannedStatus = pgEnum('planned_status', ['planned', 'done', 'missed', 'moved', 'excused'])
-export const sessionSource = pgEnum('session_source', ['tonal', 'import', 'manual'])
+export const sessionSource = pgEnum('session_source', ['tonal', 'import', 'manual', 'google'])
 export const connectionStatus = pgEnum('connection_status', ['connected', 'reconnect_needed'])
+export const cheerKind = pgEnum('cheer_kind', ['cheer', 'help'])
 export const weekStatus = pgEnum('week_status', ['open', 'locked', 'paused', 'reopened'])
 export const jobStatus = pgEnum('job_status', ['running', 'succeeded', 'failed'])
 
@@ -93,6 +96,19 @@ export const tonalConnections = pgTable('tonal_connections', {
   dismissedProgramId: text('dismissed_program_id'),
 })
 
+export const googleConnections = pgTable('google_connections', {
+  memberId: memberId().primaryKey(),
+  connectedAt: utc('connected_at').notNull().defaultNow(),
+  encryptedRefreshToken: text('encrypted_refresh_token').notNull(),
+  keyVersion: integer('key_version').notNull(),
+  status: connectionStatus('status').notNull().default('connected'),
+  lastSyncedAt: utc('last_synced_at'),
+  syncingSince: utc('syncing_since'),
+  lastAttemptAt: utc('last_attempt_at'),
+  // Our own short summary of the last problem. Never holds Google's text.
+  lastError: text('last_error'),
+})
+
 /** One row per try, removed after a success. Limits password guessing to 5 failures an hour. */
 export const tonalAttempts = pgTable(
   'tonal_attempts',
@@ -106,6 +122,8 @@ export const boardSettings = pgTable('board_settings', {
   tonalEnabled: boolean('tonal_enabled').notNull().default(true),
   /** Set when Tonal refuses a request. Nothing contacts Tonal before this time. */
   tonalBlockedUntil: utc('tonal_blocked_until'),
+  /** The Monday from which only verified and confirmed workouts earn points. Null while every workout does. */
+  verifiedFrom: date('verified_from'),
 })
 
 export const plans = pgTable(
@@ -159,6 +177,10 @@ export const sessions = pgTable(
     minutes: integer('minutes').notNull(),
     distance: doublePrecision('distance'),
     rating: smallint('rating'),
+    // Set when Tonal recorded the workout, or when Google Health says that a device measured it.
+    verified: boolean('verified').notNull().default(false),
+    // Another family member who vouched for a workout that no device measured.
+    confirmedBy: uuid('confirmed_by').references(() => members.id, { onDelete: 'set null' }),
     details: jsonb('details').$type<WorkoutDetails>(),
     planId: uuid('plan_id').references(() => plans.id, { onDelete: 'set null' }),
     duplicateOf: uuid('duplicate_of').references((): AnyPgColumn => sessions.id, { onDelete: 'set null' }),
@@ -267,6 +289,24 @@ export const reactions = pgTable(
     createdAt: createdAt(),
   },
   t => [uniqueIndex('reactions_from_session_emoji_idx').on(t.fromMemberId, t.sessionId, t.emoji)],
+)
+
+/** One tap of encouragement, which the other person sees on their Today screen. */
+export const cheers = pgTable(
+  'cheers',
+  {
+    id: id(),
+    fromMemberId: uuid('from_member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+    toMemberId: uuid('to_member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+    kind: cheerKind('kind').notNull(),
+    date: date('date').notNull(),
+    createdAt: createdAt(),
+  },
+  t => [uniqueIndex('cheers_to_from_kind_date_idx').on(t.toMemberId, t.fromMemberId, t.kind, t.date)],
 )
 
 export const jobRuns = pgTable(

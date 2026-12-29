@@ -41,7 +41,9 @@ Create one project with three services.
 
 Set `DATABASE_URL` to `${{Postgres.DATABASE_URL}}` on both `web` and `jobs`. Match the name to your database service. The `web` service also needs `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `RESEND_KEY`, `EMAIL_FROM`, and `ADMIN_EMAIL`. The health check fails until they are all set, so Railway keeps the previous version running, and the log names what is missing.
 
-Tonal also needs the same `TOKEN_ENCRYPTION_KEY` on both `web` and `jobs`, made with `openssl rand -base64 32`. Save a copy in a password manager, because losing it means everyone has to reconnect Tonal. Everything else works without it.
+Google Health needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on both services. To get them, create a Google Cloud project, turn on the Google Health API, set up the consent screen for external users with the `googlehealth.activity_and_fitness.readonly` scope, and create a web client with the redirect address `<BETTER_AUTH_URL>/api/google/callback`. Publish the app to production, because Google ends test sign-ins after 7 days.
+
+Tonal and Google Health need the same `TOKEN_ENCRYPTION_KEY` on both `web` and `jobs`, made with `openssl rand -base64 32`. Save a copy in a password manager, because losing it means everyone has to reconnect Tonal. Everything else works without it.
 
 Each start creates the admin from `ADMIN_EMAIL` if there is none. The admin adds everyone else under **Me > Manage the family**.
 

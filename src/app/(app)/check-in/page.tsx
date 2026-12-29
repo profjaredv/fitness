@@ -36,7 +36,7 @@ export default async function CheckInPage() {
           <Card title="First, your missed sessions">
             <p className="text-muted">Move, excuse, or explain each one to earn 8 points.</p>
             {missed.map((p, i) => (
-              <PlannedRow key={p.id} planned={p} today={today} isOpen={week.isOpen} passes={passes[i]!} />
+              <PlannedRow reported={false} key={p.id} planned={p} today={today} isOpen={week.isOpen} passes={passes[i]!} />
             ))}
           </Card>
         </div>

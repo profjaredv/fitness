@@ -14,27 +14,29 @@ export function pickMatch<T extends Open>(workout: { date: DateString; kind: Kin
 }
 
 type Recorded = {
-  source: 'tonal' | 'import' | 'manual'
+  source: 'tonal' | 'google' | 'import' | 'manual'
   kind: Kind
   startedAt: Date
   minutes: number
   countsSeparately: boolean
 }
 
-/** The record to keep comes first: Tonal, then imported, then manual. */
-export const sourceOrder = { tonal: 0, import: 1, manual: 2 } as const
+/** The record to keep comes first: Tonal, then Google Health, then what Tonal imported, then manual. */
+export const sourceOrder = { tonal: 0, google: 1, import: 2, manual: 3 } as const
 
 /**
  * Whether two records describe the same workout. 'overlap' means that they share more than half of the shorter one.
- * 'day' means that someone logged a Tonal workout by hand on the day that Tonal recorded one. The quick log
- * uses the time of logging, so those two often do not overlap.
+ * 'day' means that someone logged a Tonal workout or a run by hand on the day that Tonal or Google Health recorded
+ * one. The quick log uses the time of logging, so those two often do not overlap.
+ * Google Health can list a workout twice, once from each app that saved it, so its own records are compared too.
  */
 export function sameWorkout(a: Recorded, b: Recorded): 'overlap' | 'day' | null {
-  if (a.source === b.source || a.countsSeparately || b.countsSeparately) return null
+  if ((a.source === b.source && a.source !== 'google') || a.countsSeparately || b.countsSeparately) return null
   const end = (r: Recorded) => r.startedAt.getTime() + r.minutes * 60_000
   const shared = Math.min(end(a), end(b)) - Math.max(a.startedAt.getTime(), b.startedAt.getTime())
   if (shared > Math.min(a.minutes, b.minutes) * 30_000) return 'overlap'
   const sources = [a.source, b.source]
-  const byHand = sources.includes('tonal') && sources.includes('manual') && a.kind === 'tonal' && b.kind === 'tonal'
+  const recorded = sources.includes('tonal') || sources.includes('google')
+  const byHand = recorded && sources.includes('manual') && a.kind === b.kind && a.kind !== 'other'
   return byHand && pacificDate(a.startedAt) === pacificDate(b.startedAt) ? 'day' : null
 }

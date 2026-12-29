@@ -8,14 +8,16 @@ import { isDate, pacificInstant } from '@/lib/time'
 import { getAuth } from '@/server/auth'
 import { checkInInput, sendCheckIn } from '@/server/check-ins'
 import { UserError } from '@/server/guard'
+import { cheerKind, sendCheer } from '@/server/cheers'
+import { disconnectGoogle, syncGoogleNow } from '@/server/google'
 import { createInvite, emailInvite } from '@/server/invites'
 import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
 import * as plans from '@/server/plans'
 import { dismissProgram, getNewProgram, syncNow } from '@/server/sync'
 import { disconnectTonal, setTonalEnabled } from '@/server/tonal'
 import { requireAdmin, requireMember } from '@/server/viewer'
-import { closeReopenedWeek, reopenWeek } from '@/server/weeks'
-import { deleteWorkout, logWorkout, matchToday, setMatch, splitCopy, updateWorkout, workoutInput } from '@/server/workouts'
+import { closeReopenedWeek, reopenWeek, setVerifiedOnly } from '@/server/weeks'
+import { deleteWorkout, logWorkout, matchToday, setConfirmed, setMatch, splitCopy, updateWorkout, workoutInput } from '@/server/workouts'
 
 export type ActionResult = { error: string } | null
 
@@ -200,6 +202,16 @@ export async function deleteWorkoutAction(form: FormData) {
   redirect('/today')
 }
 
+export async function confirmWorkoutAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => setConfirmed(member.id, id(form), form.get('on') === 'yes', new Date()))
+}
+
+export async function sendCheerAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => sendCheer(member.id, id(form, 'to'), cheerKind.parse(form.get('kind')), new Date()))
+}
+
 export async function sendCheckInAction(form: FormData) {
   const member = await requireMember()
   const result = await run(() =>
@@ -244,6 +256,18 @@ export async function dismissProgramAction(form: FormData) {
 export async function disconnectTonalAction() {
   const member = await requireMember()
   return run(() => disconnectTonal(member.id))
+}
+
+export async function syncGoogleNowAction() {
+  const member = await requireMember()
+  const result = await run(() => syncGoogleNow(member.id, new Date()))
+  revalidatePath('/', 'layout')
+  return result
+}
+
+export async function disconnectGoogleAction() {
+  const member = await requireMember()
+  return run(() => disconnectGoogle(member.id))
 }
 
 export async function signOutAction() {
@@ -293,6 +317,11 @@ export async function reopenWeekAction(form: FormData) {
 export async function closeWeekAction(form: FormData) {
   await requireAdmin()
   return run(() => closeReopenedWeek(id(form), date(form, 'week'), new Date()))
+}
+
+export async function setVerifiedOnlyAction(form: FormData) {
+  await requireAdmin()
+  return run(() => setVerifiedOnly(form.get('on') === 'yes', new Date()))
 }
 
 export async function setTonalEnabledAction(form: FormData) {

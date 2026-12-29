@@ -3,16 +3,17 @@
 import { useState } from 'react'
 import { formatPounds } from '@/lib/pounds'
 import type { Activity, BoardMember } from '@/server/weeks'
+import { Badge } from './badge'
 import { Breakdown } from './breakdown'
 import { StatusLabel } from './icons'
 import { StripKey, WeekStrip } from './week-strip'
 
 type Week = { dates: string[]; today: string }
-type CardProps = { member: BoardMember; week: Week; open: boolean; onSelect: () => void }
+type CardProps = { viewerId: string; member: BoardMember; week: Week; open: boolean; onSelect: () => void }
 
 const personStyle = (m: BoardMember) => ({ '--person': `var(--${m.color})`, '--person-solid': `var(--${m.color}-solid)` }) as React.CSSProperties
 
-export function Board({ members, activity, week }: { members: BoardMember[]; activity: Activity; week: Week }) {
+export function Board({ viewerId, members, activity, week }: { viewerId: string; members: BoardMember[]; activity: Activity; week: Week }) {
   const [selected, setSelected] = useState<string | null>(null)
   const shown = members.find(m => m.id === selected) ?? members[0]!
 
@@ -27,7 +28,7 @@ export function Board({ members, activity, week }: { members: BoardMember[]; act
       <div>
         <ol className="grid items-start gap-3 md:grid-cols-2 desk:grid-cols-1 wide:gap-4">
           {members.map(m => (
-            <MemberCard key={m.id} member={m} week={week} open={selected === m.id} onSelect={() => select(m.id)} />
+            <MemberCard key={m.id} viewerId={viewerId} member={m} week={week} open={selected === m.id} onSelect={() => select(m.id)} />
           ))}
         </ol>
         <div className="mt-5">
@@ -44,7 +45,7 @@ export function Board({ members, activity, week }: { members: BoardMember[]; act
           <h2 className="font-display text-3xl leading-none font-extrabold">{shown.name}</h2>
           {shown.status && <StatusLabel status={shown.status} />}
         </div>
-        <Breakdown member={shown} />
+        <Breakdown member={shown} viewerId={viewerId} />
         <FamilyActivity activity={activity} className="mt-8 wide:hidden" />
       </aside>
 
@@ -66,7 +67,7 @@ export function FamilyActivity({ activity, className = '' }: { activity: Activit
         {activity.map(a => (
           <li key={a.id}>
             <b>{a.name}</b> {a.text}
-            <span className="block text-sm text-muted">{a.when}</span>
+            <span className="flex gap-2 text-sm text-muted">{a.when} <Badge verified={a.verified} /></span>
           </li>
         ))}
         {activity.length === 0 && <li className="text-muted">Nobody has logged a workout in the last 7 days.</li>}
@@ -76,7 +77,7 @@ export function FamilyActivity({ activity, className = '' }: { activity: Activit
 }
 
 /** The button's hit area covers the whole summary, and its name stays short for screen readers. */
-function NameButton({ member, open, onSelect, className }: Omit<CardProps, 'week'> & { className: string }) {
+function NameButton({ member, open, onSelect, className }: Omit<CardProps, 'week' | 'viewerId'> & { className: string }) {
   return (
     <h2 className={`font-display leading-none font-extrabold ${className}`}>
       <button
@@ -168,7 +169,7 @@ function MemberCard(props: CardProps) {
       </div>
       {open && (
         <div className="border-t border-line p-4 desk:hidden">
-          <Breakdown member={member} />
+          <Breakdown member={member} viewerId={props.viewerId} />
         </div>
       )}
     </li>

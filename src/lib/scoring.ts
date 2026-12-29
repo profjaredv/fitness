@@ -1,8 +1,20 @@
-// Weekly scoring, rules version 1 (PLAN.md section 9). Pure functions only.
+// Weekly scoring (PLAN.md section 9). Version 2 has the same points as version 1, but only counted workouts earn them. Pure functions only.
 // Screens display what this module returns and never calculate scores themselves.
 
-export const RULES_VERSION = 1
 export const PASSES_PER_MONTH = 2
+
+export type RulesVersion = 1 | 2
+
+/** `verifiedFrom` is the Monday that the admin chose for version 2, or null. */
+export const rulesFor = (weekStart: string, verifiedFrom: string | null): RulesVersion =>
+  verifiedFrom !== null && weekStart >= verifiedFrom ? 2 : 1
+
+/** A device measured it, or another family member confirmed it. */
+export const isVerified = (w: { verified: boolean; confirmedBy: string | null }) => w.verified || w.confirmedBy !== null
+
+/** Whether a workout earns consistency and effort points. */
+export const earnsPoints = (w: { verified: boolean; confirmedBy: string | null }, rules: RulesVersion) =>
+  rules === 1 || isVerified(w)
 
 export type WeekFacts = {
   /** Sessions planned for the week, not counting excused ones. */

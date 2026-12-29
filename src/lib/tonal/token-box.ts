@@ -1,4 +1,4 @@
-// Encrypts Tonal refresh tokens with AES-256-GCM. The member ID is authenticated along with the token,
+// Encrypts Tonal and Google refresh tokens with AES-256-GCM. The member ID is authenticated along with the token,
 // so a token copied onto another member's row cannot be opened.
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 
@@ -19,21 +19,23 @@ export function hasTokenKey() {
   }
 }
 
-const context = (memberId: string, version: number) => Buffer.from(`tonal-refresh-token:v${version}:${memberId}`)
+type Service = 'tonal' | 'google'
+const context = (memberId: string, version: number, service: Service) =>
+  Buffer.from(`${service}-refresh-token:v${version}:${memberId}`)
 
-export function sealToken(token: string, memberId: string) {
+export function sealToken(token: string, memberId: string, service: Service = 'tonal') {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', key(), iv, { authTagLength: 16 })
-  cipher.setAAD(context(memberId, KEY_VERSION))
+  cipher.setAAD(context(memberId, KEY_VERSION, service))
   const body = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()])
   return { sealed: Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64'), keyVersion: KEY_VERSION }
 }
 
-export function openToken(sealed: string, keyVersion: number, memberId: string) {
+export function openToken(sealed: string, keyVersion: number, memberId: string, service: Service = 'tonal') {
   if (keyVersion !== KEY_VERSION) throw new Error('No key for this token version')
   const bytes = Buffer.from(sealed, 'base64')
   const decipher = createDecipheriv('aes-256-gcm', key(), bytes.subarray(0, 12), { authTagLength: 16 })
-  decipher.setAAD(context(memberId, keyVersion))
+  decipher.setAAD(context(memberId, keyVersion, service))
   decipher.setAuthTag(bytes.subarray(12, 28))
   return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8')
 }

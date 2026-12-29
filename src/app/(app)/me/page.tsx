@@ -4,6 +4,9 @@ import { signOutAction, signOutEverywhereAction, updateProfileAction } from '../
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, secondary } from '@/components/ui'
 import { longDate, pacificDate, weekLabel } from '@/lib/time'
+import { Badge } from '@/components/badge'
+import { isVerified } from '@/lib/scoring'
+import { getGoogleConnection } from '@/server/google'
 import { getTonalConnection } from '@/server/tonal'
 import { requireMember } from '@/server/viewer'
 import { closeDueWeeks, getHistory } from '@/server/weeks'
@@ -14,10 +17,11 @@ export const metadata: Metadata = { title: 'Me' }
 export default async function MePage() {
   const member = await requireMember()
   await closeDueWeeks(new Date())
-  const [history, workouts, tonal] = await Promise.all([
+  const [history, workouts, tonal, google] = await Promise.all([
     getHistory(member.id),
     getRecentWorkouts(member.id, 10),
     getTonalConnection(member.id),
+    getGoogleConnection(member.id),
   ])
 
   return (
@@ -58,10 +62,19 @@ export default async function MePage() {
                 <span className="text-muted">
                   {longDate(pacificDate(w.startedAt))}, {w.minutes} min{w.rating !== null && `, effort ${w.rating}`}
                 </span>
+                <span className="block text-sm"><Badge verified={isVerified(w)} /></span>
               </Link>
             </li>
           ))}
         </ul>
+      </Card>
+
+      <Card title="Google Health">
+        <p className="text-muted">Verifies runs and other workouts from Garmin, Apple Watch, and other devices.</p>
+        <Link href="/me/google" className="flex min-h-12 items-center justify-between gap-3 font-semibold">
+          {google === null ? 'Connect Google Health' : google.status === 'connected' ? 'Connected' : 'Reconnect Google Health'}
+          <span aria-hidden="true">→</span>
+        </Link>
       </Card>
 
       <Card title="Tonal">
@@ -84,7 +97,7 @@ export default async function MePage() {
             </span>
           </label>
           <p className="text-muted">
-            Your family always sees your plan name, finished sessions, and score. The pounds you lift always count in
+            Your family always sees your planned sessions, which ones are done or self-reported, and your score. The pounds you lift always count in
             the family total, and your own number shows only if you share details. Your notes, reasons, and check-in
             answers stay private.
           </p>

@@ -4,6 +4,7 @@ import { deleteWorkoutAction, setMatchAction, splitCopyAction, updateWorkoutActi
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, secondary } from '@/components/ui'
 import { WorkoutForm } from '@/components/workout-form'
+import { isVerified } from '@/lib/scoring'
 import { dayName, longDate, pacificDate, weekStartOf } from '@/lib/time'
 import { requireMember } from '@/server/viewer'
 import { getOwnWeek } from '@/server/weeks'
@@ -23,10 +24,11 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const synced = workout.source !== 'manual'
   const facts = [
     `${workout.minutes} minutes`,
+    workout.source === 'google' && workout.distance !== null && `${workout.distance} miles`,
     volume && `${volume.toLocaleString('en-US')} pounds lifted`,
     program && [program.name, program.week && `week ${program.week}`, program.day && `day ${program.day}`].filter(Boolean).join(', '),
   ].filter(Boolean)
-  const sources = { tonal: 'Tonal', import: 'another app, through Tonal', manual: 'your own log' }
+  const sources = { tonal: 'Tonal', import: 'another app, through Tonal', manual: 'your own log', google: 'Google Health' }
 
   if (!isOpen) {
     return (
@@ -63,11 +65,20 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         </ActionForm>
       </Card>
       {synced && (
-        <Card title={workout.source === 'tonal' ? 'From Tonal' : 'From another app'}>
+        <Card title={{ tonal: 'From Tonal', google: 'From Google Health', import: 'From another app', manual: '' }[workout.source]}>
           <ul>{facts.map(f => <li key={String(f)}>{f}</li>)}</ul>
           {workout.source === 'import' && <p className="mt-2 text-muted">Tonal imported this workout.</p>}
         </Card>
       )}
+      <Card title={isVerified(workout) ? 'Verified' : 'Self-reported'}>
+        <p>
+          {workout.verified
+            ? 'A device measured this workout.'
+            : workout.confirmedBy
+              ? 'Someone in the family confirmed this workout. Changing its name, type, minutes, distance, or pounds removes that.'
+              : 'No device measured this workout. Anyone else in the family can confirm it from your card on the Board.'}
+        </p>
+      </Card>
       {copies.map(c => (
         <Card key={c.id} title="Counted once">
           <p>

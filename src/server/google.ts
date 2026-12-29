@@ -1,0 +1,287 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { and, asc, eq, isNotNull, isNull, lte, or } from 'drizzle-orm'
+import { getDb } from '../db/index.ts'
+import { googleConnections, jobRuns, members, sessions } from '../db/schema.ts'
+import {
+  consentUrl, exchangeCode, getExercises, GoogleError, type GoogleExercise, hasGoogleSettings, refresh, revoke,
+} from '../lib/google/client.ts'
+import { addDays, lockTime, pacificDate, weekStartOf } from '../lib/time.ts'
+import { hasTokenKey, openToken, sealToken } from '../lib/tonal/token-box.ts'
+import { asMember, UserError } from './guard.ts'
+import { dueSync } from './sync.ts'
+import { autoMatch, mergeCopies } from './workouts.ts'
+
+const MINUTE = 60_000
+const DAYS = 14
+const LEASE = 10 * MINUTE
+const SYNC_NOW_EVERY = 5 * MINUTE
+/** Opening the app brings in new workouts when the last sync is older than this. */
+const STALE = 60 * MINUTE
+const MIN_MINUTES = 10
+/** Watches record short walks all day. Only longer ones count as workouts. */
+const MIN_WALK_MINUTES = 20
+
+const runs = new Set([
+  'RUNNING', 'TRAIL_RUN', 'TRACK_RUN', 'TREADMILL', 'INCLINE_RUN', 'STROLLER_RUN', 'ULTRA_RUNNING', 'SKYRUNNING',
+])
+
+export const googleReady = () => hasGoogleSettings() && hasTokenKey()
+
+type Connection = typeof googleConnections.$inferSelect
+
+/** The person disconnected, reconnected, or was removed while the sync ran. */
+class Stopped extends Error {}
+
+/**
+ * Whether a device measured the workout. Some apps do not say how they recorded it. Those count only with
+ * a heart rate or a GPS track, which a typed workout does not have.
+ */
+export function wasMeasured({ dataSource, exercise: e }: GoogleExercise) {
+  const method = dataSource?.recordingMethod
+  if (method === 'MANUAL') return false
+  if (method === 'ACTIVELY_MEASURED' || method === 'PASSIVELY_MEASURED' || method === 'DERIVED') return true
+  return e.exerciseMetadata?.hasGps === true || Number(e.metricsSummary?.averageHeartRateBeatsPerMinute ?? 0) > 0
+}
+
+/** Turns a Google exercise into a workout, or into null when it is too short to count. */
+export function toGoogleWorkout(point: GoogleExercise) {
+  const e = point.exercise
+  const startedAt = new Date(e.interval.startTime)
+  const elapsed = (Date.parse(e.interval.endTime) - startedAt.getTime()) / 1000
+  const seconds = e.activeDuration ? Math.min(parseFloat(e.activeDuration), elapsed) : elapsed
+  const minutes = Math.min(600, Math.round(seconds / 60))
+  const walk = e.exerciseType.includes('WALK')
+  if (minutes < (walk ? MIN_WALK_MINUTES : MIN_MINUTES)) return null
+  const fromTonal = /tonal/i.test(point.dataSource?.application?.packageName ?? '')
+  const miles = Math.round(((e.metricsSummary?.distanceMillimeters ?? 0) / 1_609_344) * 100) / 100
+  return {
+    externalId: point.name.split('/').at(-1)!,
+    kind: fromTonal ? ('tonal' as const) : runs.has(e.exerciseType) ? ('run' as const) : ('other' as const),
+    title: e.displayName?.trim().slice(0, 60) || 'Workout',
+    startedAt,
+    minutes,
+    distance: miles > 0 && miles <= 500 ? miles : null,
+    verified: wasMeasured(point),
+    walk,
+  }
+}
+
+/** What to keep in the browser, and where to send it, when someone starts to connect. */
+export function startGoogle(memberId: string) {
+  const state = randomBytes(32).toString('base64url')
+  const verifier = randomBytes(32).toString('base64url')
+  const challenge = createHash('sha256').update(verifier).digest('base64url')
+  return { cookie: `${memberId}.${state}.${verifier}`, url: consentUrl(state, challenge) }
+}
+
+/** Returns the verifier when the answer belongs to this member and to the request that this browser started. */
+export function checkState(cookie: string | undefined, memberId: string, state: string | null) {
+  const [owner, expected, verifier] = (cookie ?? '').split('.')
+  return state && verifier && owner === memberId && expected === state ? verifier : null
+}
+
+export async function connectGoogle(memberId: string, code: string, verifier: string, now: Date) {
+  const { sealed, keyVersion } = sealToken(await exchangeCode(code, verifier), memberId, 'google')
+  const fresh = {
+    encryptedRefreshToken: sealed, keyVersion, connectedAt: now, status: 'connected' as const,
+    syncingSince: null, lastAttemptAt: null, lastError: null,
+  }
+  await asMember(memberId, tx =>
+    tx
+      .insert(googleConnections)
+      .values({ memberId, ...fresh })
+      .onConflictDoUpdate({ target: googleConnections.memberId, set: fresh }),
+  )
+}
+
+/** Deletes the token first, so that the board stops reading even if Google cannot be reached. Workouts stay. */
+export async function disconnectGoogle(memberId: string) {
+  const [old] = await getDb().delete(googleConnections).where(eq(googleConnections.memberId, memberId)).returning()
+  if (!old) return
+  try {
+    await revoke(openToken(old.encryptedRefreshToken, old.keyVersion, memberId, 'google'))
+  } catch {
+    console.error('Google could not be told about a disconnect')
+  }
+}
+
+/** The member's connection, without the token. */
+export async function getGoogleConnection(memberId: string) {
+  const [row] = await getDb()
+    .select({
+      status: googleConnections.status,
+      lastSyncedAt: googleConnections.lastSyncedAt,
+      failed: isNotNull(googleConnections.lastError).mapWith(Boolean),
+    })
+    .from(googleConnections)
+    .where(eq(googleConnections.memberId, memberId))
+  return row ?? null
+}
+
+/** Starts a sync for one member, or returns null when one is running or `notSince` is too recent. */
+async function claimSync(memberId: string, now: Date, notSince: Date | null) {
+  const g = googleConnections
+  const [row] = await getDb()
+    .update(g)
+    .set({ syncingSince: now, lastAttemptAt: now })
+    .where(
+      and(
+        eq(g.memberId, memberId),
+        eq(g.status, 'connected'),
+        or(isNull(g.syncingSince), lte(g.syncingSince, new Date(now.getTime() - LEASE))),
+        notSince ? or(isNull(g.lastAttemptAt), lte(g.lastAttemptAt, notSince)) : undefined,
+      ),
+    )
+    .returning()
+  return row ?? null
+}
+
+async function syncClaimed(connection: Connection, now: Date) {
+  const { memberId } = connection
+  const still = and(eq(googleConnections.memberId, memberId), eq(googleConnections.connectedAt, connection.connectedAt))
+  /** Saves for this member only while the same connection still exists. */
+  const save = <T>(change: Parameters<typeof asMember<T>>[1]) =>
+    asMember(memberId, async tx => {
+      const [row] = await tx.select({ id: googleConnections.memberId }).from(googleConnections).where(still)
+      if (!row) throw new Stopped()
+      return change(tx)
+    })
+
+  const old = openToken(connection.encryptedRefreshToken, connection.keyVersion, memberId, 'google')
+  const { accessToken, refreshToken } = await refresh(old)
+  if (refreshToken !== old) {
+    const { sealed, keyVersion } = sealToken(refreshToken, memberId, 'google')
+    await save(tx => tx.update(googleConnections).set({ encryptedRefreshToken: sealed, keyVersion }).where(still))
+  }
+
+  const since = new Date(now.getTime() - DAYS * 24 * 60 * MINUTE)
+  // The filter uses the person's own time zone, so ask for a day more than needed.
+  const points = await getExercises(addDays(pacificDate(since), -1), accessToken)
+  const workouts = points
+    .map(toGoogleWorkout)
+    .filter(w => w !== null)
+    .filter(w => w.startedAt >= since && w.startedAt <= now)
+    .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
+
+  let added = 0
+  await save(async tx => {
+    for (const { walk, ...workout } of workouts) {
+      const [saved] = await tx
+        .select()
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.memberId, memberId),
+            eq(sessions.source, 'google'),
+            eq(sessions.externalId, workout.externalId),
+          ),
+        )
+      if (saved?.deletedAt) continue
+      const open = now < lockTime(weekStartOf(pacificDate(saved?.startedAt ?? workout.startedAt)))
+      if (saved) {
+        const { title, minutes, startedAt, distance } = workout
+        // A workout that the person split from a measured one stays unverified.
+        const verified = saved.countsSeparately ? saved.verified : workout.verified
+        const changed =
+          saved.title !== title || saved.minutes !== minutes || saved.startedAt.getTime() !== startedAt.getTime() ||
+          saved.distance !== distance || saved.verified !== verified
+        if (changed && open) {
+          await tx
+            .update(sessions)
+            .set({ title, minutes, startedAt, verified, distance: distance ?? saved.distance })
+            .where(eq(sessions.id, saved.id))
+        }
+        continue
+      }
+      const [row] = await tx
+        .insert(sessions)
+        .values({ memberId, source: 'google', ...workout, details: walk ? { walk } : null })
+        .returning()
+      added++
+      const counted = await mergeCopies(tx, row!)
+      if (open) await autoMatch(tx, counted)
+    }
+  })
+  return added
+}
+
+/** Runs a claimed sync and records how it went. Unexpected errors are reduced to their kind. */
+async function runClaimed(connection: Connection, now: Date): Promise<{ added: number } | { error: GoogleError | null }> {
+  const mine = and(
+    eq(googleConnections.memberId, connection.memberId),
+    eq(googleConnections.connectedAt, connection.connectedAt),
+  )
+  const finish = (set: Partial<typeof googleConnections.$inferInsert>) =>
+    getDb().update(googleConnections).set({ syncingSince: null, ...set }).where(mine)
+  try {
+    const added = await syncClaimed(connection, now)
+    await finish({ lastSyncedAt: now, lastError: null })
+    return { added }
+  } catch (error) {
+    if (error instanceof Stopped) return { added: 0 }
+    const known = error instanceof GoogleError ? error : null
+    const lastError = known?.summary ?? `unexpected ${error instanceof Error ? error.name : 'error'}`
+    console.error(`Google Health sync failed at ${lastError}`)
+    const ended = known?.problem === 'rejected' && known.summary.startsWith('refresh:')
+    await finish({ lastError, ...(ended && { status: 'reconnect_needed' as const }) })
+    return { error: known }
+  }
+}
+
+export async function syncGoogleNow(memberId: string, now: Date) {
+  if (!googleReady()) throw new UserError('Google Health is not set up on this board yet.')
+  const connection = await claimSync(memberId, now, new Date(now.getTime() - SYNC_NOW_EVERY))
+  if (!connection) throw new UserError('You can sync once every 5 minutes. Try again soon.')
+  const result = await runClaimed(connection, now)
+  if (!('error' in result)) return
+  throw new UserError(
+    result.error?.problem === 'rejected'
+      ? 'Google ended the connection. Reload this page to connect again.'
+      : 'The sync did not finish. Your saved workouts are safe. Try again later.',
+  )
+}
+
+/** Brings in new workouts when someone opens the app. Does nothing if they synced recently or are not connected. */
+export async function syncGoogleIfStale(memberId: string, now: Date) {
+  if (!googleReady()) return
+  const connection = await claimSync(memberId, now, new Date(now.getTime() - STALE))
+  if (connection) await runClaimed(connection, now)
+}
+
+/** Runs the due sync once, on the same schedule as Tonal. One member's problem does not stop the others. */
+export async function runDueGoogleSync(now: Date) {
+  const due = dueSync(now)
+  if (!due || !googleReady()) return null
+  const db = getDb()
+  const [run] = await db
+    .insert(jobRuns)
+    .values({ job: due.job.replace('tonal', 'google'), period: due.period, status: 'running', startedAt: now })
+    .onConflictDoNothing()
+    .returning({ id: jobRuns.id })
+  if (!run) return null
+  let error: string | null = 'did not finish'
+  try {
+    const people = await db
+      .select({ memberId: googleConnections.memberId })
+      .from(googleConnections)
+      .innerJoin(members, eq(googleConnections.memberId, members.id))
+      .where(and(eq(members.active, true), eq(googleConnections.status, 'connected')))
+      .orderBy(asc(members.createdAt))
+    let added = 0
+    let failed = 0
+    for (const { memberId } of people) {
+      const connection = await claimSync(memberId, now, null)
+      if (!connection) continue
+      const result = await runClaimed(connection, now)
+      if ('error' in result) failed++
+      else added += result.added
+    }
+    error = failed > 0 ? `${failed} of ${people.length} members failed` : null
+    return { people: people.length, added, failed }
+  } finally {
+    await db
+      .update(jobRuns)
+      .set({ status: error ? 'failed' : 'succeeded', finishedAt: new Date(), error })
+      .where(eq(jobRuns.id, run.id))
+  }
+}

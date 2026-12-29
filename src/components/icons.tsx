@@ -46,8 +46,13 @@ export function StatusLabel({ status: value }: { status: Status }) {
   )
 }
 
+export function Verified({ className }: { className?: string }) {
+  return <Svg className={className}><circle cx="12" cy="12" r="9.5" /><path d="m7.5 12.500 3 3 6-6.500" /></Svg>
+}
+
 export function DayMark({ state, className = 'size-5' }: { state: DayState; className?: string }) {
   if (state === 'done') return <Svg className={className}><path d="m5 12.500 4.500 4.500L19 7.500" strokeWidth={3.500} /></Svg>
+  if (state === 'reported') return <Svg className={className}><path d="M8 8.500a4 4 0 1 1 5.500 3.700c-1 .5-1.500 1.100-1.500 2.300M12 18.500v.1" /></Svg>
   if (state === 'missed') return <Svg className={className}><path d="m7 7 10 10M17 7 7 17" /></Svg>
   if (state === 'planned') return <Svg className={className}><circle cx="12" cy="12" r="6" /></Svg>
   if (state === 'excused') return <Svg className={className}><path d="M9.500 8v8M14.500 8v8" /></Svg>

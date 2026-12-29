@@ -37,6 +37,8 @@ export function toWorkout(a: TonalActivity) {
     title: label.slice(0, 60) || (own ? 'Tonal workout' : 'Workout'),
     startedAt: new Date(a.timestamp),
     minutes,
+    // Tonal does not say how another app recorded a workout, so an import needs Google Health or a person to confirm it.
+    verified: own,
     volume: own && a.totalVolume ? Math.round(a.totalVolume) : undefined,
     inProgram: own && a.isInProgram === true,
   }

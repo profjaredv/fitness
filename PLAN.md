@@ -57,7 +57,7 @@ Railway cron runs on UTC, so the hourly job checks the current time in `America/
 
 | Job | Pacific time |
 |---|---|
-| Tonal sync | Nightly at 2 a.m., and Monday at 11 a.m., an hour before scores lock |
+| Tonal and Google Health sync | Nightly at 2 a.m., and Monday at 11 a.m., an hour before scores lock |
 | Plan reminder email | Sunday at 6 p.m. |
 | Close the week and email the results | Monday at noon |
 
@@ -65,7 +65,7 @@ If the hourly job misses its hour, the next run picks up anything overdue.
 
 ### Environment variables
 
-`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64), `RESEND_KEY`, `EMAIL_FROM`, `ADMIN_EMAIL`
+`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64), `RESEND_KEY`, `EMAIL_FROM`, `ADMIN_EMAIL`, and for Google Health `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
 
 Set these in Railway and in a local `.env` file that is listed in `.gitignore`. Use a different `TOKEN_ENCRYPTION_KEY` locally. Save the production key in your password manager, because losing it means everyone has to reconnect Tonal.
 
@@ -123,6 +123,8 @@ Better Auth creates its own user, session, account, verification, rate limit, an
 |---|---|
 | `members` | user_id, display_name, color, is_admin, show_details, active |
 | `member_invites` | member_id, token_hash, expires_at |
+| `google_connections` | member_id, encrypted_refresh_token, key_version, status, last_synced_at, last_error |
+| `cheers` | from_member_id, to_member_id, kind, date |
 | `tonal_connections` | member_id, tonal_user_id, encrypted_refresh_token, key_version, status, last_synced_at |
 | `plans` | member_id, name, kind (tonal, run, other), source (tonal, manual), tonal_program_id, coach, start_date, weeks, status |
 | `plan_days` | plan_id, week_number, weekday, title, kind, target_minutes, target_distance |
@@ -176,6 +178,18 @@ Sync members one at a time. One member's failure must not stop the others. Valid
 - The Tonal terms found while writing this plan were dated January 2021. They prohibit scraping without consent, reverse engineering, and sharing logins, and they allow Tonal to end an account. They also bar anyone under 15. Read the current terms before connecting anyone.
 - The app must stay fully usable with Tonal turned off. Add an admin switch that stops all syncing.
 
+## 7b. Google Health connection
+
+This is an official Google API. It verifies workouts from iPhones (through Apple Health) and Android phones (through Health Connect), including Garmin.
+
+- Ask only for `googlehealth.activity_and_fitness.readonly`, with OAuth, PKCE, and a state value tied to the member and the browser.
+- Send only `GET` requests to `health.googleapis.com`, and only to `/v4/users/me/dataTypes/exercise/dataPoints`.
+- Encrypt the refresh token the same way as Tonal's. Disconnecting deletes it and revokes it at Google.
+- Sync nightly with Tonal, when the person taps "Sync now", and when they open Today and the last sync is over an hour old.
+- Save the name, start, minutes, distance, and whether a device measured it. Do not save heart rate, GPS, or calories.
+- **Measured** means Google's recording method is not manual. When the method is unknown, the workout needs a heart rate or a GPS track.
+- Leave out workouts under 10 minutes and walks under 20. A walk counts only toward a planned walk.
+
 ## 8. Plans and logging
 
 - **Tonal plan:** The app fills in the name, coach, length, and sessions per week. The person picks the days.
@@ -186,9 +200,16 @@ Sync members one at a time. One member's failure must not stop the others. Valid
 - **Effort rating:** Use 1 to 10 with plain labels: 2 easy, 4 moderate, 6 hard, 8 very hard, 10 all out. Every session gets one, including Tonal workouts.
 - **Matching:** Match a session to a planned session of the same kind on the same day, then in the same week. The person can change the match.
 - **Extra sessions:** An unplanned session can replace one missed session in the same week.
-- **Duplicates:** If two sessions from different sources overlap by more than half of the shorter one, count only one. A Tonal workout logged by hand on the same day as a synced one also counts once, even if the times do not overlap. Prefer Tonal, then imported, then manual. Keep the rating, and let the person undo it.
+- **Duplicates:** If two sessions from different sources overlap by more than half of the shorter one, count only one. A Tonal workout logged by hand on the same day as a synced one also counts once, even if the times do not overlap. Prefer Tonal, then Google Health, then imported, then manual. Keep the rating, and let the person undo it.
 
-## 9. Weekly scoring (rules version 1)
+## 9. Weekly scoring (rules versions 1 and 2)
+
+Both versions give the same points. In version 2, only verified workouts earn consistency and effort points. The admin starts version 2 on the Family screen, and it applies from the next Monday.
+
+- **Verified:** Tonal recorded it, or Google Health says that a device measured it.
+- **Self-reported:** Anything typed in, and anything Tonal imported from another app. It shows on the Board, fills its planned session, and needs no explanation, but it earns no points until another family member confirms it.
+- Nobody can confirm their own workout. Changing a confirmed workout removes the confirmation.
+- A verified workout takes over a planned session that only a self-reported one was filling.
 
 The total is 100 points. Round only the final total.
 
@@ -253,7 +274,7 @@ The phone has a bottom bar with five items: **Today, Board, Log, Plan, Me**. Log
 
 **Status labels:** Use "Done," "On pace," "Behind," and "Paused," each with an icon. Color cannot be the only signal.
 
-**Privacy:** The family always sees the plan name, session completion, and score. Each person chooses whether others see workout details. The family's total pounds lifted includes everyone, and a person's own pounds count as workout details. Strength scores and check-in answers are private unless the person shares them. An illness or injury shows only as "Excused."
+**Privacy:** The family always sees the planned sessions, whether each is done, and the score, but never the reason for a miss. Each person chooses whether others see workout details. The family's total pounds lifted includes everyone, and a person's own pounds count as workout details. Strength scores and check-in answers are private unless the person shares them. An illness or injury shows only as "Excused."
 
 ## 11. Phone-first requirements
 

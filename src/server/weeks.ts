@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, min, sql } from 'drizzle-orm'
 import { getDb, type Tx } from '../db/index.ts'
-import { checkIns, members, plannedSessions, plans, sessions, weekCommitments, weeklyScores } from '../db/schema.ts'
+import { boardSettings, checkIns, members, plannedSessions, plans, sessions, weekCommitments, weeklyScores } from '../db/schema.ts'
 import {
+  earnsPoints,
   isPaused,
+  isVerified,
   rankByTotal,
-  RULES_VERSION,
+  rulesFor,
   scoreWeek,
   sessionLoad,
   type Status,
@@ -27,7 +29,8 @@ import { asMember, UserError } from './guard.ts'
 
 type Planned = typeof plannedSessions.$inferSelect
 type Workout = typeof sessions.$inferSelect
-export type DayState = 'done' | 'planned' | 'missed' | 'excused' | 'rest'
+/** 'reported' means done, but nobody has verified it and it earns no points yet. */
+export type DayState = 'done' | 'reported' | 'planned' | 'missed' | 'excused' | 'rest'
 
 /** Everything stored about one member's week, plus the numbers that scoring needs. */
 async function loadWeek(tx: Tx | ReturnType<typeof getDb>, memberId: string, weekStart: DateString, now: Date) {
@@ -76,15 +79,24 @@ async function loadWeek(tx: Tx | ReturnType<typeof getDb>, memberId: string, wee
     .orderBy(desc(weeklyScores.weekStart))
     .limit(4)
 
+  const [settings] = await tx.select({ from: boardSettings.verifiedFrom }).from(boardSettings).where(eq(boardSettings.id, 1))
+  const rules = rulesFor(weekStart, settings?.from ?? null)
+
   const planned = rows.map(r => r.row)
+  const earning = workouts.filter(w => earnsPoints(w, rules))
+  const reported = new Set(
+    planned
+      .filter(p => p.status === 'done' && !earning.some(w => w.id === p.sessionId))
+      .map(p => p.id),
+  )
   const counted = planned.filter(p => p.status !== 'excused')
   const past = (p: Planned) => p.date < today
   const facts: WeekFacts = {
     planned: counted.length,
     excused: planned.length - counted.length,
-    done: counted.filter(p => p.status === 'done').length,
-    load: workouts.reduce((sum, w) => sum + sessionLoad(w), 0),
-    ratedSessions: workouts.filter(w => w.rating !== null).length,
+    done: counted.filter(p => p.status === 'done' && !reported.has(p.id)).length,
+    load: earning.reduce((sum, w) => sum + sessionLoad(w), 0),
+    ratedSessions: earning.filter(w => w.rating !== null).length,
     previousLoads: previous.map(p => p.load),
     isRecovery: commitment?.isRecovery ?? false,
     confirmed: Boolean(commitment?.lockedAt),
@@ -102,24 +114,30 @@ async function loadWeek(tx: Tx | ReturnType<typeof getDb>, memberId: string, wee
     planNames.set(r.row.planId, { name: r.planName, week, weeks: r.planWeeks })
   }
 
-  return { planned, workouts, facts, missed, plans: [...planNames.values()] }
+  return { planned, workouts, facts, missed, rules, reported, plans: [...planNames.values()] }
 }
 
-function dayState(day: Planned[], today: DateString): DayState {
+function dayState(day: Planned[], today: DateString, reported: Set<string>): DayState {
   if (day.length === 0) return 'rest'
   const has = (test: (p: Planned) => boolean) => day.some(test)
   if (has(p => ['missed', 'moved'].includes(p.status) || (p.status === 'planned' && p.date < today))) return 'missed'
   if (has(p => p.status === 'planned')) return 'planned'
+  if (has(p => reported.has(p.id))) return 'reported'
   if (has(p => p.status === 'done')) return 'done'
   return 'excused'
 }
 
-function describe(status: Status | null, planned: Planned[], missed: number, today: DateString, over: boolean) {
+const waiting = (n: number) =>
+  n === 0 ? '' : ` ${n === 1 ? 'One session is' : `${n} sessions are`} self-reported and ${n === 1 ? 'needs' : 'need'} a family member to confirm.`
+
+function describe(status: Status | null, planned: Planned[], missed: number, today: DateString, over: boolean, reported: number) {
   if (status === null) return 'No sessions are planned for this week.'
   if (status === 'Paused') return 'Every session is excused, so this week has no score and does not break a streak.'
   if (status === 'Done') return 'Every planned session is done.'
+  if (over && missed === 0) return 'The week is over.'
   if (over) return `${missed} planned ${missed === 1 ? 'session was' : 'sessions were'} missed.`
   const next = planned.filter(p => p.status === 'planned' && p.date >= today)
+  if (next.length === 0 && reported > 0 && missed === 0) return 'Every planned session is logged.'
   if (next.length === 0) return 'Nothing else is planned this week. An extra session can replace a missed one.'
   const day = next[0]!.date === today ? 'today' : `on ${dayName(next[0]!.date)}`
   return next.length === 1 ? `One session left, ${day}.` : `${next.length} sessions left. The next is ${day}.`
@@ -142,7 +160,13 @@ export type BoardMember = {
   /** Pounds lifted this week. Null when this person keeps workout details private from the viewer. */
   pounds: number | null
   /** Null when this person keeps workout details private from the viewer. */
-  workouts: { id: string; day: string; title: string; minutes: number; rating: number | null; pounds: number | null }[] | null
+  workouts:
+    | { id: string; day: string; title: string; minutes: number; rating: number | null; pounds: number | null; verified: boolean }[]
+    | null
+  /** This week's planned sessions. Everyone sees these, but never the reason for a missed or excused one. */
+  sessions: { id: string; day: string; title: string; minutes: number | null; state: Exclude<DayState, 'rest'> }[]
+  /** Self-reported workouts that the viewer can confirm, or has confirmed. Empty for the viewer's own. */
+  toConfirm: { id: string; label: string; mine: boolean }[]
 }
 
 /** The ranked board. Private details are removed here, before anything reaches a screen. */
@@ -190,10 +214,29 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
         plans: week.plans,
         done: week.facts.done,
         planned: week.facts.planned,
-        days: weekDates(weekStart).map(d => dayState(week.planned.filter(p => p.date === d), today)),
+        days: weekDates(weekStart).map(d => dayState(week.planned.filter(p => p.date === d), today, week.reported)),
         score,
         reopened: Boolean(saved?.reopenedAt),
-        note: describe(status, week.planned, week.missed, today, today >= addDays(weekStart, 7)),
+        note:
+          describe(status, week.planned, week.missed, today, today >= addDays(weekStart, 7), week.reported.size) +
+          waiting(week.reported.size),
+        sessions: week.planned.map(p => ({
+          id: p.id,
+          day: dayName(p.date).slice(0, 3),
+          title: p.title,
+          minutes: p.targetMinutes,
+          state: dayState([p], today, week.reported) as Exclude<DayState, 'rest'>,
+        })),
+        toConfirm:
+          m.id === viewerId || !(saved ? ['open', 'reopened'].includes(saved.status) : now < lockTime(weekStart))
+            ? []
+            : week.workouts
+                .filter(w => !w.verified && (w.confirmedBy === null || w.confirmedBy === viewerId))
+                .map(w => {
+                  const day = dayName(pacificDate(w.startedAt))
+                  const label = canSee ? `${day}: ${w.title}, ${w.minutes}\u00a0min` : `${day}: a self-reported workout`
+                  return { id: w.id, label, mine: w.confirmedBy === viewerId }
+                }),
         pounds: canSee ? week.workouts.reduce((sum, w) => sum + (w.details?.volume ?? 0), 0) : null,
         workouts: canSee
           ? week.workouts.map(w => ({
@@ -203,6 +246,7 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
               minutes: w.minutes,
               rating: w.rating,
               pounds: w.details?.volume ?? null,
+              verified: isVerified(w),
             }))
           : null,
       }
@@ -258,7 +302,7 @@ export async function getOwnWeek(memberId: string, weekStart: DateString, now: D
     ...week,
     weekStart,
     isOpen: saved ? ['open', 'reopened'].includes(saved.status) : now < lockTime(weekStart),
-    days: weekDates(weekStart).map(d => dayState(week.planned.filter(p => p.date === d), today)),
+    days: weekDates(weekStart).map(d => dayState(week.planned.filter(p => p.date === d), today, week.reported)),
     status: weekStatus({ ...week.facts, missed: week.missed }),
   }
 }
@@ -291,6 +335,7 @@ export async function getActivity(viewerId: string, now: Date, limit = 8) {
         showDetails || workout.memberId === viewerId
           ? `finished ${workout.title}, ${workout.minutes}\u00a0min`
           : 'finished a session',
+      verified: isVerified(workout),
       when: date === today ? 'Today' : dayName(date),
     }
   })
@@ -308,7 +353,7 @@ const toRow = (week: Awaited<ReturnType<typeof loadWeek>>) => {
     planned: week.facts.planned,
     done: week.facts.done,
     load: week.facts.load,
-    rulesVersion: RULES_VERSION,
+    rulesVersion: week.rules,
   }
 }
 
@@ -394,6 +439,22 @@ export async function getHistory(memberId: string) {
     .where(eq(weeklyScores.memberId, memberId))
     .orderBy(desc(weeklyScores.weekStart))
     .limit(12)
+}
+
+/** The Monday from which only verified workouts earn points, or null. */
+export async function getVerifiedFrom() {
+  const [row] = await getDb().select({ from: boardSettings.verifiedFrom }).from(boardSettings).where(eq(boardSettings.id, 1))
+  return row?.from ?? null
+}
+
+/** Admin only. The caller checks that. The rule starts next Monday, so that the current week does not change. */
+export async function setVerifiedOnly(on: boolean, now: Date) {
+  const verifiedFrom = on ? addDays(weekStartOf(pacificDate(now)), 7) : null
+  if (on && (await getVerifiedFrom())) return
+  await getDb()
+    .insert(boardSettings)
+    .values({ id: 1, verifiedFrom })
+    .onConflictDoUpdate({ target: boardSettings.id, set: { verifiedFrom } })
 }
 
 export type { Planned, Workout }

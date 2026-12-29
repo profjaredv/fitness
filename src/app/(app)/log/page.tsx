@@ -24,6 +24,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         <h1 className="mb-4 font-display text-3xl leading-tight font-extrabold break-words">
           {planned ? `Log ${planned.title}` : 'Log a workout'}
         </h1>
+        <p className="-mt-2 mb-4 text-muted">Workouts you type are self-reported until someone in the family confirms them.</p>
         <WorkoutForm
           action={logWorkoutAction}
           plannedId={planned?.id}
