@@ -12,6 +12,7 @@ export type WorkoutDefaults = {
   rating: number | null
   title: string
   distance: number | null
+  pounds: number | null
   note: string
 }
 
@@ -143,6 +144,19 @@ export function WorkoutForm({
               defaultValue={defaults.distance ?? ''}
             />
           </Field>
+          {!synced && (
+            <Field label="Pounds lifted, for the family total">
+              <input
+                className={input}
+                name="pounds"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={200000}
+                defaultValue={defaults.pounds ?? ''}
+              />
+            </Field>
+          )}
           {latestStart && (
             <Field label="Start time, Pacific">
               <input className={input} name="startedAt" type="datetime-local" max={latestStart} />

@@ -15,6 +15,7 @@ export const workoutInput = z.object({
   minutes: z.number('Enter the minutes.').int().min(1, 'Enter 1 to 600 minutes.').max(600, 'Enter 1 to 600 minutes.'),
   rating: z.number('Choose an effort rating.').int().min(1).max(10),
   distance: z.number().positive('Enter a distance above 0.').max(500).nullable(),
+  pounds: z.number().int('Enter whole pounds.').min(1).max(200_000, 'Enter 200,000 pounds or less.').nullish(),
   note: z.string().trim().max(500, 'Keep the note under 500 characters.'),
 })
 type WorkoutInput = z.infer<typeof workoutInput>
@@ -25,7 +26,10 @@ const fields = (input: WorkoutInput) => ({
   minutes: input.minutes,
   rating: input.rating,
   distance: input.distance,
-  details: input.note ? { note: input.note } : null,
+  details:
+    input.note || input.pounds
+      ? { ...(input.note && { note: input.note }), ...(input.pounds && { volume: input.pounds }) }
+      : null,
 })
 
 async function findWorkout(tx: Tx, memberId: string, id: string, now: Date) {

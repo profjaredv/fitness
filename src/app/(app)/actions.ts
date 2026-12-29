@@ -8,6 +8,7 @@ import { isDate, pacificInstant } from '@/lib/time'
 import { getAuth } from '@/server/auth'
 import { checkInInput, sendCheckIn } from '@/server/check-ins'
 import { UserError } from '@/server/guard'
+import { createInvite, emailInvite } from '@/server/invites'
 import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
 import * as plans from '@/server/plans'
 import { dismissProgram, getNewProgram, syncNow } from '@/server/sync'
@@ -145,6 +146,7 @@ const workoutFields = (form: FormData) =>
     minutes: number(form, 'minutes') ?? undefined,
     rating: number(form, 'rating') ?? undefined,
     distance: number(form, 'distance'),
+    pounds: number(form, 'pounds'),
     note: text(form, 'note'),
   })
 
@@ -261,7 +263,21 @@ export async function signOutEverywhereAction() {
 
 export async function addMemberAction(form: FormData) {
   await requireAdmin()
-  return run(() => addMember(memberInput.parse({ name: text(form, 'name'), email: text(form, 'email') })))
+  return run(() => addMember(memberInput.parse({ name: text(form, 'name'), email: text(form, 'email') || undefined })))
+}
+
+export async function createInviteAction(memberId: string): Promise<{ url: string } | { error: string }> {
+  await requireAdmin()
+  let url = ''
+  const result = await run(async () => {
+    url = (await createInvite(z.uuid().parse(memberId), new Date())).url
+  })
+  return result ?? { url }
+}
+
+export async function emailInviteAction(form: FormData) {
+  const admin = await requireAdmin()
+  return run(() => emailInvite(id(form), admin.displayName, new Date()))
 }
 
 export async function removeMemberAction(form: FormData) {

@@ -85,7 +85,8 @@ Use a code and not an emailed link. On an iPhone, an emailed link opens in Safar
 **Requirements**
 
 - Set `disableSignUp: true` and `storeOTP: "hashed"`. Codes expire after 10 minutes and allow 3 attempts.
-- A seed command creates the admin from `ADMIN_EMAIL`. The admin adds the other five email addresses on the Family screen.
+- A seed command creates the admin from `ADMIN_EMAIL`. The admin adds the other five people on the Family screen, with or without an email address.
+- The admin can share or email an invite link. It works for 7 days, until that person signs in. It lets them enter their address, and they still need the emailed code. The token sits after the `#`, so it never reaches a server log, and only its hash is stored.
 - An unknown email address gets the same on-screen message as a known one, and no email is sent.
 - Turn on rate limits for sending and checking codes, stored in Postgres.
 - Session cookies are `HttpOnly`, `Secure`, and `SameSite=Lax`.
@@ -121,6 +122,7 @@ Better Auth creates its own user, session, account, verification, rate limit, an
 | Table | Main fields |
 |---|---|
 | `members` | user_id, display_name, color, is_admin, show_details, active |
+| `member_invites` | member_id, token_hash, expires_at |
 | `tonal_connections` | member_id, tonal_user_id, encrypted_refresh_token, key_version, status, last_synced_at |
 | `plans` | member_id, name, kind (tonal, run, other), source (tonal, manual), tonal_program_id, coach, start_date, weeks, status |
 | `plan_days` | plan_id, week_number, weekday, title, kind, target_minutes, target_distance |
@@ -251,7 +253,7 @@ The phone has a bottom bar with five items: **Today, Board, Log, Plan, Me**. Log
 
 **Status labels:** Use "Done," "On pace," "Behind," and "Paused," each with an icon. Color cannot be the only signal.
 
-**Privacy:** The family always sees the plan name, session completion, and score. Each person chooses whether others see workout details. Strength scores and check-in answers are private unless the person shares them. An illness or injury shows only as "Excused."
+**Privacy:** The family always sees the plan name, session completion, and score. Each person chooses whether others see workout details. The family's total pounds lifted includes everyone, and a person's own pounds count as workout details. Strength scores and check-in answers are private unless the person shares them. An illness or injury shows only as "Excused."
 
 ## 11. Phone-first requirements
 
@@ -275,7 +277,7 @@ The phone has a bottom bar with five items: **Today, Board, Log, Plan, Me**. Log
 
 ### Visual direction
 
-The seven-day strip is the signature element, and it looks the same on every screen. Each person has one color, used only for their strip and initial. Keep everything else quiet, with large score numbers and strong contrast. In Phase 1, build two different looks of the Board with invented data and stop so that Jared can choose one. **Chosen: Calendar**, with a separate card per person and a dated square for each day.
+The seven-day strip is the signature element, and it looks the same on every screen. Each person has one color. It fills the band at the top of their own screens and the header of their card on the Board. Yellow marks main actions and the family's pounds. Use large score numbers and strong contrast. In Phase 1, build two different looks of the Board with invented data and stop so that Jared can choose one. **Chosen: Calendar**, with a separate card per person and a dated square for each day.
 
 ## 12. Build phases
 

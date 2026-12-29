@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, min } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, min, sql } from 'drizzle-orm'
 import { getDb, type Tx } from '../db/index.ts'
 import { checkIns, members, plannedSessions, plans, sessions, weekCommitments, weeklyScores } from '../db/schema.ts'
 import {
@@ -139,8 +139,10 @@ export type BoardMember = {
   score: WeekScore | null
   reopened: boolean
   note: string
+  /** Pounds lifted this week. Null when this person keeps workout details private from the viewer. */
+  pounds: number | null
   /** Null when this person keeps workout details private from the viewer. */
-  workouts: { id: string; day: string; title: string; minutes: number; rating: number | null }[] | null
+  workouts: { id: string; day: string; title: string; minutes: number; rating: number | null; pounds: number | null }[] | null
 }
 
 /** The ranked board. Private details are removed here, before anything reaches a screen. */
@@ -192,6 +194,7 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
         score,
         reopened: Boolean(saved?.reopenedAt),
         note: describe(status, week.planned, week.missed, today, today >= addDays(weekStart, 7)),
+        pounds: canSee ? week.workouts.reduce((sum, w) => sum + (w.details?.volume ?? 0), 0) : null,
         workouts: canSee
           ? week.workouts.map(w => ({
               id: w.id,
@@ -199,6 +202,7 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
               title: w.title,
               minutes: w.minutes,
               rating: w.rating,
+              pounds: w.details?.volume ?? null,
             }))
           : null,
       }
@@ -206,6 +210,40 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
   )
   return rankByTotal(built)
 }
+
+/**
+ * Pounds lifted by everyone, for one week and since the board started. The total includes every active member.
+ * A person is named only when they share workout details, or to themselves.
+ */
+export async function getFamilyPounds(viewerId: string, weekStart: DateString) {
+  const pounds = sql`(${sessions.details}->>'volume')::numeric`
+  const inWeek = and(
+    gte(sessions.startedAt, pacificInstant(weekStart)),
+    lt(sessions.startedAt, pacificInstant(addDays(weekStart, 7))),
+  )
+  const rows = await getDb()
+    .select({
+      id: members.id,
+      name: members.displayName,
+      color: members.color,
+      showDetails: members.showDetails,
+      week: sql`coalesce(sum(${pounds}) filter (where ${inWeek}), 0)`.mapWith(Number),
+      allTime: sql`coalesce(sum(${pounds}), 0)`.mapWith(Number),
+    })
+    .from(sessions)
+    .innerJoin(members, eq(sessions.memberId, members.id))
+    .where(and(eq(members.active, true), isNull(sessions.deletedAt), isNull(sessions.duplicateOf)))
+    .groupBy(members.id)
+  const lifted = rows.filter(r => r.week > 0).sort((a, b) => b.week - a.week)
+  const canSee = (r: (typeof rows)[number]) => r.id === viewerId || r.showDetails
+  return {
+    week: rows.reduce((sum, r) => sum + r.week, 0),
+    allTime: rows.reduce((sum, r) => sum + r.allTime, 0),
+    people: lifted.filter(canSee).map(({ id, name, color, week }) => ({ id, name, color, pounds: week })),
+    hidden: lifted.some(r => !canSee(r)),
+  }
+}
+export type FamilyPounds = Awaited<ReturnType<typeof getFamilyPounds>>
 
 /** One member's own week, with everything they may see and change. */
 export async function getOwnWeek(memberId: string, weekStart: DateString, now: Date) {

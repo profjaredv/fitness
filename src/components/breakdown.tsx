@@ -1,3 +1,4 @@
+import { formatPounds } from '@/lib/pounds'
 import type { BoardMember } from '@/server/weeks'
 
 const parts = [
@@ -21,8 +22,8 @@ export function Breakdown({ member }: { member: BoardMember }) {
                   <b>{Number(score[key].toFixed(1))}</b> <span className="text-muted">of {max}</span>
                 </dd>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-[var(--round)] bg-quiet" aria-hidden="true">
-                <div className="h-full bg-ink" style={{ width: `${(score[key] / max) * 100}%` }} />
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-quiet" aria-hidden="true">
+                <div className="h-full rounded-full bg-person" style={{ width: `${(score[key] / max) * 100}%` }} />
               </div>
             </div>
           ))}
@@ -38,6 +39,7 @@ export function Breakdown({ member }: { member: BoardMember }) {
               <span className="flex-1 font-semibold">{w.title}</span>
               <span className="text-muted tabular-nums">
                 {w.minutes} min{w.rating === null ? ', not rated' : `, effort ${w.rating}`}
+                {w.pounds ? `, ${formatPounds(w.pounds)} lb` : ''}
               </span>
             </li>
           ))}

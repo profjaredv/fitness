@@ -29,6 +29,13 @@
       "when": 1798500694448,
       "tag": "0003_tonal_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798502598966,
+      "tag": "0004_member_invites",
+      "breakpoints": true
     }
   ]
 }

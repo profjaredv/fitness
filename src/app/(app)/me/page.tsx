@@ -80,11 +80,12 @@ export default async function MePage() {
             <input type="checkbox" name="showDetails" defaultChecked={member.showDetails} className="size-6 shrink-0 accent-ink" />
             <span>
               <b className="block">Show my workout details</b>
-              <span className="text-muted">Lets your family see each workout’s name, minutes, and effort.</span>
+              <span className="text-muted">Lets your family see each workout’s name, minutes, effort, and pounds.</span>
             </span>
           </label>
           <p className="text-muted">
-            Your family always sees your plan name, finished sessions, and score. Your notes, reasons, and check-in
+            Your family always sees your plan name, finished sessions, and score. The pounds you lift always count in
+            the family total, and your own number shows only if you share details. Your notes, reasons, and check-in
             answers stay private.
           </p>
           <button className={secondary}>Save</button>

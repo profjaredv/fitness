@@ -19,8 +19,8 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const planned = week.planned.find(p => p.id === plannedId)
 
   return (
-    <div className="flex min-h-[calc(100dvh-var(--bottom-nav)-2.5rem)] flex-col justify-end md:justify-start md:px-6 md:pt-8">
-      <div className="sheet mx-auto w-full max-w-xl rounded-t-[var(--round)] bg-surface p-4 pb-6 md:rounded-[var(--round)] md:p-6">
+    <div className="band flex min-h-[calc(100dvh-var(--bottom-nav)-2.5rem)] flex-col justify-end pt-[calc(env(safe-area-inset-top)+3rem)] md:justify-start md:px-6 md:pt-8 md:pb-12">
+      <div className="sheet mx-auto w-full max-w-xl rounded-t-[var(--round)] bg-surface p-4 text-ink pb-6 md:rounded-[var(--round)] md:p-6">
         <h1 className="mb-4 font-display text-3xl leading-tight font-extrabold break-words">
           {planned ? `Log ${planned.title}` : 'Log a workout'}
         </h1>
@@ -33,6 +33,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             minutes: planned?.targetMinutes ?? last?.minutes ?? 30,
             rating: null,
             title: planned?.title ?? '',
+            pounds: null,
             distance: null,
             note: '',
           }}

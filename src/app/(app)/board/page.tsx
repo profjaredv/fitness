@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
 import { Board } from '@/components/board'
+import { PoundsCard } from '@/components/pounds-card'
+import { Page } from '@/components/ui'
 import { WeekNav } from '@/components/week-nav'
 import { isDate, pacificDate, weekDates, weekStartOf } from '@/lib/time'
 import { requireMember } from '@/server/viewer'
-import { closeDueWeeks, getActivity, getBoard } from '@/server/weeks'
+import { closeDueWeeks, getActivity, getBoard, getFamilyPounds } from '@/server/weeks'
 
 export const metadata: Metadata = { title: 'Board' }
 
@@ -16,15 +18,16 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   const week = typeof asked === 'string' && isDate(asked) && asked < current ? weekStartOf(asked) : current
 
   await closeDueWeeks(now)
-  const [members, activity] = await Promise.all([getBoard(viewer.id, week, now), getActivity(viewer.id, now)])
+  const [members, activity, pounds] = await Promise.all([
+    getBoard(viewer.id, week, now),
+    getActivity(viewer.id, now),
+    getFamilyPounds(viewer.id, week),
+  ])
 
   return (
-    <div className="mx-auto max-w-[80rem] px-4 pt-5 md:px-6 desk:px-8 desk:pt-8">
-      <header className="mb-5 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <h1 className="font-display text-5xl leading-none font-extrabold">Board</h1>
-        <WeekNav path="/board" week={week} current={current} max={current} />
-      </header>
+    <Page title="Board" wide nav={<WeekNav path="/board" week={week} current={current} max={current} />}>
+      <PoundsCard pounds={pounds} thisWeek={week === current} />
       <Board key={week} members={members} activity={activity} week={{ dates: weekDates(week), today }} />
-    </div>
+    </Page>
   )
 }

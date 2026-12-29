@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { formatPounds } from '@/lib/pounds'
 import type { Activity, BoardMember } from '@/server/weeks'
 import { Breakdown } from './breakdown'
 import { StatusLabel } from './icons'
@@ -9,7 +10,7 @@ import { StripKey, WeekStrip } from './week-strip'
 type Week = { dates: string[]; today: string }
 type CardProps = { member: BoardMember; week: Week; open: boolean; onSelect: () => void }
 
-const personStyle = (m: BoardMember) => ({ '--person': `var(--${m.color})` }) as React.CSSProperties
+const personStyle = (m: BoardMember) => ({ '--person': `var(--${m.color})`, '--person-solid': `var(--${m.color}-solid)` }) as React.CSSProperties
 
 export function Board({ members, activity, week }: { members: BoardMember[]; activity: Activity; week: Week }) {
   const [selected, setSelected] = useState<string | null>(null)
@@ -36,6 +37,7 @@ export function Board({ members, activity, week }: { members: BoardMember[]; act
 
       <aside
         aria-label="Selected person"
+        style={personStyle(shown)}
         className="sticky top-8 hidden desk:block rounded-[var(--round)] bg-surface p-5"
       >
         <div className="mb-3 flex items-baseline justify-between gap-3">
@@ -81,7 +83,7 @@ function NameButton({ member, open, onSelect, className }: Omit<CardProps, 'week
         type="button"
         onClick={onSelect}
         aria-expanded={open}
-        className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-ink"
+        className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-accent"
       >
         {member.name}
         <span className="sr-only"> score details</span>
@@ -121,7 +123,7 @@ function Score({ member, className }: { member: BoardMember; className: string }
       ) : (
         <>
           <span className="sr-only">No score</span>
-          <span aria-hidden="true" className="text-muted">–</span>
+          <span aria-hidden="true">–</span>
         </>
       )}
     </p>
@@ -133,38 +135,35 @@ function MemberCard(props: CardProps) {
   return (
     <li
       style={personStyle(member)}
-      className={`overflow-hidden rounded-[var(--round)] bg-surface ${open ? 'desk:ring-3 desk:ring-ink' : ''}`}
+      className={`overflow-hidden rounded-[var(--round)] bg-surface ${open ? 'desk:ring-4 desk:ring-accent' : ''}`}
     >
-      <div className="relative p-4">
-        <div className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-person font-display text-xl font-bold text-on-person"
-          >
-            {member.name[0]}
-          </span>
+      <div className="relative">
+        <div className="flex items-center gap-3 bg-person-solid p-4 text-white">
           <div className="min-w-0 flex-1">
-            <NameButton {...props} className="text-2xl" />
-            <p className="text-muted">
+            <NameButton {...props} className="text-3xl break-words" />
+            <p className="mt-1.5">
               {member.rank ? `Rank ${member.rank}` : 'Not ranked'}
               {member.reopened && ', reopened by the admin'}
             </p>
           </div>
-          {member.status && (
-            <span className="rounded-full bg-quiet px-3 py-1.5 text-sm">
-              <StatusLabel status={member.status} />
-            </span>
-          )}
+          <Score member={member} className="shrink-0 text-7xl" />
         </div>
-        <div className="mt-4">
+        <div className="p-4">
           <WeekStrip days={member.days} dates={week.dates} today={week.today} />
-        </div>
-        <div className="mt-4 flex items-end justify-between gap-4">
-          <div className="min-w-0">
-            <PlanLabel member={member} />
-            <p className="text-muted">{count(member)}</p>
+          <div className="mt-4 flex items-end justify-between gap-4">
+            <div className="min-w-0">
+              <PlanLabel member={member} />
+              <p className="text-muted">
+                {count(member)}
+                {member.pounds ? `, ${formatPounds(member.pounds)}\u00a0lb lifted` : ''}
+              </p>
+            </div>
+            {member.status && (
+              <span className="rounded-full bg-quiet px-3 py-1.5 text-sm text-person">
+                <StatusLabel status={member.status} />
+              </span>
+            )}
           </div>
-          <Score member={member} className="shrink-0 text-6xl" />
         </div>
       </div>
       {open && (

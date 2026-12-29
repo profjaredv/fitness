@@ -34,9 +34,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const notStarted = today < start
 
   return (
-    <Page title="Plan">
-      <WeekNav path="/plan" week={start} current={current} />
-
+    <Page title="Plan" nav={<WeekNav path="/plan" week={start} current={current} />}>
       <div style={{ '--person': `var(--${member.color})` } as React.CSSProperties}>
         <Card>
           <WeekStrip days={week.days} dates={dates} today={today} />

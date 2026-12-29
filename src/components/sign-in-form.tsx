@@ -17,9 +17,16 @@ async function post(path: string, body: object) {
   return res.ok
 }
 
-export function SignInForm() {
+type Props = {
+  initialEmail?: string
+  intro?: React.ReactNode
+  /** Runs before a code is sent. An error stops it and is shown. */
+  beforeCode?: (email: string) => Promise<void>
+}
+
+export function SignInForm({ initialEmail = '', intro, beforeCode }: Props) {
   const router = useRouter()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail)
   const [step, setStep] = useState<'email' | 'code'>('email')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -50,6 +57,7 @@ export function SignInForm() {
 
   const sendCode = () =>
     attempt(async () => {
+      await beforeCode?.(email)
       if (!(await post('email-otp/send-verification-otp', { email, type: 'sign-in' }))) {
         throw new Error('Enter a valid email address.')
       }
@@ -76,6 +84,7 @@ export function SignInForm() {
             void sendCode()
           }}
         >
+          {intro}
           <label className="block">
             <span className="mb-1 block font-semibold">Email address</span>
             <input

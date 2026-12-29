@@ -5,13 +5,23 @@
 :root {
   color-scheme: light dark;
 
-  /* One color per person, used only for the strip and the initial. */
-  --p1: light-dark(#2459c9, #8fb1ff);
-  --p2: light-dark(#b32672, #f58cc0);
-  --p3: light-dark(#1c7a4a, #6fd39b);
-  --p4: light-dark(#b4500f, #f7a765);
-  --p5: light-dark(#6a45c2, #bba2fa);
-  --p6: light-dark(#0f7383, #5fcbdb);
+  /* One color per person. The solid goes behind white text, in light and dark mode. src/lib/colors.ts repeats it. */
+  --p1-solid: #2156e4;
+  --p2-solid: #c71c75;
+  --p3-solid: #0a7a42;
+  --p4-solid: #c0450a;
+  --p5-solid: #6a3cd6;
+  --p6-solid: #08718a;
+  --p1: light-dark(var(--p1-solid), #93b2ff);
+  --p2: light-dark(var(--p2-solid), #ff93c8);
+  --p3: light-dark(var(--p3-solid), #62dc98);
+  --p4: light-dark(var(--p4-solid), #ffab6b);
+  --p5: light-dark(var(--p5-solid), #c0a8ff);
+  --p6: light-dark(var(--p6-solid), #5bd3e6);
+
+  /* The signed-in person's color, which the rules below set. */
+  --me: var(--p1);
+  --me-solid: var(--p1-solid);
   --on-person: light-dark(#ffffff, #10141a);
 
   --bottom-nav: calc(4.5rem + env(safe-area-inset-bottom));
@@ -19,16 +29,24 @@
 
 /* A wall calendar: separate cards, dated squares, rounded numbers. */
 :root {
-  --ground: light-dark(#e4e6ea, #14161b);
-  --surface: light-dark(#ffffff, #21242b);
-  --ink: light-dark(#1c2027, #f3f4f6);
-  --muted: light-dark(#555c67, #b0b6c0);
-  --line: light-dark(#d3d7dd, #3a3f49);
-  --quiet: light-dark(#eff1f4, #2d313a);
+  --ground: light-dark(color-mix(in srgb, var(--me-solid) 11%, #ffffff), color-mix(in srgb, var(--me-solid) 14%, #0d0e13));
+  --surface: light-dark(#ffffff, color-mix(in srgb, var(--me-solid) 10%, #20222b));
+  --ink: light-dark(#171a24, #f6f6fa);
+  --muted: light-dark(#4d5364, #bcc0cd);
+  --line: light-dark(#d6d9e4, #434756);
+  --quiet: light-dark(#eff0f6, #30333f);
+  --accent: #ffd02b;
+  --on-accent: #1d1a0c;
   --display: 'Gabarito Variable', system-ui, sans-serif;
   --body: 'Figtree Variable', system-ui, sans-serif;
   --round: 1.25rem;
 }
+
+:root:has([data-me='p2']) { --me: var(--p2); --me-solid: var(--p2-solid); }
+:root:has([data-me='p3']) { --me: var(--p3); --me-solid: var(--p3-solid); }
+:root:has([data-me='p4']) { --me: var(--p4); --me-solid: var(--p4-solid); }
+:root:has([data-me='p5']) { --me: var(--p5); --me-solid: var(--p5-solid); }
+:root:has([data-me='p6']) { --me: var(--p6); --me-solid: var(--p6-solid); }
 
 @theme inline {
   --breakpoint-desk: 75rem;
@@ -39,7 +57,12 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-quiet: var(--quiet);
+  --color-me: var(--me);
+  --color-me-solid: var(--me-solid);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
   --color-person: var(--person);
+  --color-person-solid: var(--person-solid);
   --color-on-person: var(--on-person);
   --font-display: var(--display);
   --font-body: var(--body);
@@ -71,6 +94,16 @@
       animation: none !important;
     }
   }
+}
+
+/* Full-color areas with white text. */
+.band {
+  background: var(--me-solid);
+  color: #ffffff;
+}
+.band > nav :focus-visible,
+.band > div > nav :focus-visible {
+  outline-color: #ffffff;
 }
 
 /* Diagonal lines mark an excused day, so it does not rely on color. */

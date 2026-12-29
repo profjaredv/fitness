@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb, type Tx } from '../db/index.ts'
-import { authUser, members, tonalConnections } from '../db/schema.ts'
+import { authUser, memberInvites, members, tonalConnections } from '../db/schema.ts'
 import { UserError } from './guard.ts'
 
 export const colors = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'] as const
@@ -10,7 +10,8 @@ const name = z.string().trim().min(1, 'Enter a name.').max(30, 'Keep the name un
 
 export const memberInput = z.object({
   name,
-  email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')),
+  /** Without one, the person enters their own from the invite link. */
+  email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')).optional(),
 })
 export const profileInput = z.object({ name, showDetails: z.boolean() })
 
@@ -19,6 +20,10 @@ async function insertMember(tx: Tx, input: z.infer<typeof memberInput>, isAdmin:
   const color = colors.find(c => !current.some(m => m.color === c))
   if (!color) throw new UserError('The board is full. It holds 6 people.')
 
+  if (!input.email) {
+    await tx.insert(members).values({ displayName: input.name, color, isAdmin })
+    return
+  }
   const userId = randomUUID()
   const added = await tx
     .insert(authUser)
@@ -34,8 +39,8 @@ export const addMember = (input: z.infer<typeof memberInput>) =>
   getDb().transaction(tx => insertMember(tx, input, false))
 
 /** Creates the first admin. Does nothing when the address is already an admin. */
-export async function seedAdmin(email: string) {
-  const input = memberInput.parse({ name: 'Admin', email })
+export async function seedAdmin(address: string) {
+  const input = memberInput.required().parse({ name: 'Admin', email: address })
   return getDb().transaction(async tx => {
     const [existing] = await tx
       .select({ id: members.id, isAdmin: members.isAdmin })
@@ -66,6 +71,7 @@ export function removeMember(adminId: string, memberId: string) {
       .for('update')
     if (!member) throw new UserError('That person was not found.')
     await tx.update(members).set({ active: false, isAdmin: false }).where(eq(members.id, memberId))
+    await tx.delete(memberInvites).where(eq(memberInvites.memberId, memberId))
     await tx.delete(tonalConnections).where(eq(tonalConnections.memberId, memberId))
     if (member.userId) await tx.delete(authUser).where(eq(authUser.id, member.userId))
   })

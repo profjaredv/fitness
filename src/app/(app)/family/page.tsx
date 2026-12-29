@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
-import { addMemberAction, closeWeekAction, removeMemberAction, reopenWeekAction, setTonalEnabledAction } from '../actions'
+import { addMemberAction, closeWeekAction, emailInviteAction, removeMemberAction, reopenWeekAction, setTonalEnabledAction } from '../actions'
+import { InviteLink } from '@/components/invite-link'
 import { ActionForm } from '@/components/action-form'
 import { Card, Field, input, Page, primary, secondary } from '@/components/ui'
 import { pacificDate, pacificInput, shortDate, weekLabel } from '@/lib/time'
@@ -24,7 +25,7 @@ export default async function FamilyPage() {
         const closed = weeks.filter(w => w.status === 'locked' || w.status === 'paused')
         return (
           <Card key={m.id} title={m.name}>
-            <p className="break-all">{m.email}</p>
+            {m.email && <p className="break-all">{m.email}</p>}
             <p className="text-muted">
               {m.isAdmin && 'Admin. '}
               {m.signedIn ? 'Has signed in.' : 'Has not signed in yet.'}{' '}
@@ -32,6 +33,17 @@ export default async function FamilyPage() {
               {m.tonalSyncedAt && ` Last synced ${shortDate(pacificDate(m.tonalSyncedAt))}.`}
               {m.tonalError && ` The last sync failed at ${m.tonalError}.`}
             </p>
+            {!m.signedIn && (
+              <div className="mt-3 space-y-3">
+                <InviteLink memberId={m.id} name={m.name} />
+                {m.email && (
+                  <ActionForm action={emailInviteAction} done="Invite sent.">
+                    <input type="hidden" name="id" value={m.id} />
+                    <button className={`${secondary} w-full`} aria-label={`Email the invite to ${m.name}`}>Email the invite</button>
+                  </ActionForm>
+                )}
+              </div>
+            )}
             {weeks
               .filter(w => w.status === 'reopened')
               .map(w => (
@@ -93,10 +105,10 @@ export default async function FamilyPage() {
             <Field label="Name">
               <input className={input} name="name" required maxLength={30} />
             </Field>
-            <Field label="Email address">
-              <input className={input} name="email" type="email" required autoComplete="off" />
+            <Field label="Email address, optional">
+              <input className={input} name="email" type="email" autoComplete="off" />
             </Field>
-            <p className="text-muted">No invitation is sent. Give them this site’s address, and they sign in with this email.</p>
+            <p className="text-muted">After you add them, get an invite link to text them. They can enter their own email address.</p>
             <button className={primary}>Add person</button>
           </ActionForm>
         </Card>

@@ -30,7 +30,7 @@ const memberId = () =>
 
 export type WorkoutDetails = {
   note?: string
-  /** Pounds lifted, from Tonal. */
+  /** Pounds lifted, from Tonal or typed in. */
   volume?: number
   inProgram?: boolean
   /** Null when Tonal was asked and had no program for this workout. Missing when it was not asked yet. */
@@ -66,6 +66,14 @@ export const members = pgTable('members', {
   showDetails: boolean('show_details').notNull().default(false),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
+})
+
+/** Links that let an invited person set the address they sign in with. Only a hash of each token is kept. */
+export const memberInvites = pgTable('member_invites', {
+  id: id(),
+  memberId: memberId(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: utc('expires_at').notNull(),
 })
 
 export const tonalConnections = pgTable('tonal_connections', {

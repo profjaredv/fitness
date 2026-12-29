@@ -88,7 +88,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           id={id}
           defaults={{
             kind: workout.kind, minutes: workout.minutes, rating: workout.rating,
-            title: workout.title, distance: workout.distance, note,
+            title: workout.title, distance: workout.distance, note, pounds: volume ?? null,
           }}
         />
       </Card>
