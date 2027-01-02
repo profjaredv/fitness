@@ -2,13 +2,13 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or } from 'drizzle-or
 import { z } from 'zod'
 import { getDb, type Tx } from '../db/index.ts'
 import { plannedSessions, sessions } from '../db/schema.ts'
-import { pickMatch, sameWorkout, sourceOrder } from '../lib/matching.ts'
+import { isStretchName, pickMatch, sameWorkout, sourceOrder } from '../lib/matching.ts'
 import { isVerified } from '../lib/scoring.ts'
 import { addDays, lockTime, pacificDate, pacificInstant, weekStartOf } from '../lib/time.ts'
 import { asMember, assertWeekOpen, UserError } from './guard.ts'
 import { kindField } from './plans.ts'
 
-const kindTitles = { tonal: 'Tonal workout', run: 'Run', other: 'Workout' } as const
+const kindTitles = { tonal: 'Tonal workout', run: 'Run', stretch: 'Stretch', other: 'Workout' } as const
 
 export const workoutInput = z.object({
   kind: kindField,
@@ -108,6 +108,8 @@ export async function autoMatch(tx: Tx, workout: Workout, preferredId: string | 
     ...(await openSessions(tx, workout.memberId, workout.startedAt)),
     ...(isVerified(workout) ? await heldByUnverified(tx, workout) : []),
   ].filter(p => !workout.details?.walk || /\b(walk|walking|hike|steps)\b/i.test(p.title))
+    // A stretch also fills an "Other" session that is named like one.
+    .map(p => (workout.kind === 'stretch' && p.kind === 'other' && isStretchName(p.title) ? { ...p, kind: 'stretch' as const } : p))
   const match =
     open.find(p => p.id === preferredId) ??
     pickMatch({ date: pacificDate(workout.startedAt), kind: workout.kind }, open)

@@ -16,7 +16,7 @@ import {
 import { asMember, assertWeekOpen, UserError } from './guard.ts'
 
 export const dateField = z.string().refine(isDate, 'Choose a date.')
-export const kindField = z.enum(['tonal', 'run', 'other'], 'Choose a type.')
+export const kindField = z.enum(['tonal', 'run', 'stretch', 'other'], 'Choose a type.')
 const title = z.string().trim().min(1, 'Enter a title.').max(60, 'Keep the title under 60 characters.')
 const minutes = z.number().int().min(1).max(600).nullable()
 

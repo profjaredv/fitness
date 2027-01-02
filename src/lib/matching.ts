@@ -1,6 +1,9 @@
 import { type DateString, pacificDate } from './time.ts'
 
-export type Kind = 'tonal' | 'run' | 'other'
+export type Kind = 'tonal' | 'run' | 'stretch' | 'other'
+
+/** Names that mean stretching, for imported workouts and for sessions planned before there was a Stretch type. */
+export const isStretchName = (name: string) => /\b(bend|stretch\w*|yoga|mobility|flexibility)\b/i.test(name)
 type Open = { id: string; date: DateString; kind: Kind }
 
 /**

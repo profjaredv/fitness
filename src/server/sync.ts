@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm'
 import { getDb } from '../db/index.ts'
 import { jobRuns, members, plans, sessions, tonalConnections, tonalPrograms, type WorkoutDetails } from '../db/schema.ts'
+import { isStretchName } from '../lib/matching.ts'
 import { workoutsIn } from '../lib/program.ts'
 import { addDays, type DateString, lockTime, pacificDate, pacificInput, weekday, weekStartOf } from '../lib/time.ts'
 import { getActivities, getProgram, getSummary, refresh, type TonalActivity, TonalError } from '../lib/tonal/client.ts'
@@ -31,7 +32,7 @@ export function toWorkout(a: TonalActivity) {
   if (minutes < 1 || (own && a.completed === false)) return null
   const label = (a.name || a.externalWorkoutType || '').replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').trim()
   const isRun = /\b(run|running|jog|jogging)\b/i.test(label)
-  const kind = own ? ('tonal' as const) : isRun ? ('run' as const) : ('other' as const)
+  const kind = own ? 'tonal' as const : isRun ? 'run' as const : isStretchName(label) ? 'stretch' as const : 'other' as const
   return {
     source: own ? ('tonal' as const) : ('import' as const),
     externalId: a.id,

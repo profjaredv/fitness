@@ -22,6 +22,12 @@ const runs = new Set([
   'RUNNING', 'TRAIL_RUN', 'TRACK_RUN', 'TREADMILL', 'INCLINE_RUN', 'STROLLER_RUN', 'ULTRA_RUNNING', 'SKYRUNNING',
 ])
 
+const stretches = /^(STRETCHING|MOBILITY_TRAINING|COREPOWER_YOGA|YOGA(_\w+)?)$/
+
+/** The app that saved a workout, such as the Bend stretching app. Google passes on the iPhone app too, not only Apple Health. */
+const appOf = (point: Pick<GoogleExercise, 'dataSource'>) => point.dataSource?.application?.packageName ?? ''
+const fromBend = (point: Pick<GoogleExercise, 'dataSource'>) => /(^|\.)bend(\.|$)|bowerydigital/i.test(appOf(point))
+
 export const googleReady = () => hasGoogleSettings() && hasTokenKey()
 
 type Connection = typeof googleConnections.$inferSelect
@@ -36,6 +42,8 @@ class Stopped extends Error {}
 export function wasMeasured({ dataSource, exercise: e }: GoogleExercise) {
   const method = dataSource?.recordingMethod
   if (method === 'MANUAL') return false
+  // Bend times each session while it guides it, but it has no heart rate or GPS track to show for that.
+  if (fromBend({ dataSource })) return true
   if (method === 'ACTIVELY_MEASURED' || method === 'PASSIVELY_MEASURED' || method === 'DERIVED') return true
   return e.exerciseMetadata?.hasGps === true || Number(e.metricsSummary?.averageHeartRateBeatsPerMinute ?? 0) > 0
 }
@@ -50,12 +58,16 @@ export function toGoogleWorkout(point: GoogleExercise) {
   const seconds = active > 0 ? Math.min(active, elapsed) : elapsed
   const minutes = Math.min(600, Math.max(1, Math.round(seconds / 60)))
   const walk = e.exerciseType.includes('WALK')
-  const fromTonal = /tonal/i.test(point.dataSource?.application?.packageName ?? '')
+  const fromTonal = /tonal/i.test(appOf(point))
+  const bend = fromBend(point)
+  const stretch = bend || stretches.test(e.exerciseType)
   const miles = Math.round(((e.metricsSummary?.distanceMillimeters ?? 0) / 1_609_344) * 100) / 100
   return {
     externalId: point.name.split('/').at(-1)!,
-    kind: fromTonal ? ('tonal' as const) : runs.has(e.exerciseType) ? ('run' as const) : ('other' as const),
-    title: e.displayName?.trim().slice(0, 60) || 'Workout',
+    kind: fromTonal ? ('tonal' as const) : runs.has(e.exerciseType) ? ('run' as const) : stretch ? ('stretch' as const) : ('other' as const),
+    title: bend ? 'Bend' : e.displayName?.trim().slice(0, 60) || 'Workout',
+    type: e.exerciseType,
+    app: appOf(point),
     startedAt,
     minutes,
     seconds: Math.round(seconds),
@@ -182,7 +194,10 @@ async function syncClaimed(connection: Connection, now: Date) {
       if (saved) {
         // A workout that the person split from a measured one stays unverified.
         const verified = saved.countsSeparately ? saved.verified : measured
+        // Saved before the board had a Stretch type.
+        const nowStretch = kind === 'stretch' && saved.kind === 'other'
         const changed =
+          nowStretch ||
           saved.title !== title || saved.minutes !== minutes || saved.startedAt.getTime() !== startedAt.getTime() ||
           saved.distance !== distance || saved.verified !== verified ||
           saved.details?.seconds !== seconds
@@ -191,10 +206,12 @@ async function syncClaimed(connection: Connection, now: Date) {
             .update(sessions)
             .set({
               title, minutes, startedAt, verified,
+              ...(nowStretch && { kind }),
               distance: distance ?? saved.distance,
               details: { ...saved.details, seconds },
             })
             .where(eq(sessions.id, saved.id))
+          if (nowStretch && !saved.duplicateOf) await autoMatch(tx, { ...saved, title, startedAt, minutes, verified, kind })
         }
         continue
       }
@@ -213,7 +230,9 @@ async function syncClaimed(connection: Connection, now: Date) {
     added,
     unreadable,
     field,
-    newest: newest ? { title: newest.title, at: newest.startedAt.toISOString() } : null,
+    newest: newest
+      ? { title: newest.title, at: newest.startedAt.toISOString(), type: newest.type.slice(0, 60), app: newest.app.slice(0, 100) }
+      : null,
   }
   return report
 }

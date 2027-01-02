@@ -2,11 +2,11 @@
 
 import { useRef, useState } from 'react'
 import type { ActionResult } from '@/app/(app)/actions'
+import type { Kind } from '@/lib/matching'
 import { ActionForm } from './action-form'
 import { KindIcon } from './icons'
 import { chip, Field, input, kinds, primary } from './ui'
 
-type Kind = 'tonal' | 'run' | 'other'
 export type WorkoutDefaults = {
   kind: Kind
   minutes: number
@@ -65,9 +65,9 @@ export function WorkoutForm({
 
       {!synced && <fieldset>
         <legend className="mb-1 font-semibold">Type</legend>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           {kinds.map(([value, label]) => (
-            <label key={value} className={`${chip} py-1.5 text-lg leading-tight`}>
+            <label key={value} className={`${chip} px-1! py-1.5 leading-tight`}>
               <input type="radio" name="kind" value={value} defaultChecked={defaults.kind === value} className="sr-only" />
               <span aria-hidden="true"><KindIcon kind={value} /></span>
               <span>{label}</span>

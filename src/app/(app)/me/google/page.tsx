@@ -29,6 +29,11 @@ function Report({ report: r }: { report: GoogleReport }) {
           : `${r.received} ${r.received === 1 ? 'workout' : 'workouts'} from the last 14 days, ${r.added} new.`}
       </p>
       {r.newest && <p className="mt-2">The newest is {r.newest.title}, {when(r.newest.at)}.</p>}
+      {r.newest?.type && (
+        <p className="text-sm break-words text-muted">
+          Google calls it {r.newest.type}{r.newest.app ? `, from ${r.newest.app}` : ', and does not say which app it came from'}.
+        </p>
+      )}
       {r.unreadable > 0 && (
         <p className="mt-2 font-semibold">
           {r.unreadable} could not be read{r.field && ` because of ${r.field}`}. Tell the admin.
@@ -112,6 +117,7 @@ export default async function GooglePage({ searchParams }: { searchParams: Promi
           <li><b>iPhone:</b> in Google Health, connect Apple Health and allow workouts.</li>
           <li><b>Android:</b> in Google Health, connect Health Connect and allow exercise.</li>
           <li><b>Garmin:</b> in Garmin Connect, turn on sharing with Apple Health or Health Connect.</li>
+          <li><b>Bend, on iPhone:</b> in Bend’s settings, turn on Apple Health. Finish a stretch, and check that it shows in Google Health.</li>
           <li>Record a workout, and check that it shows in Google Health.</li>
         </ol>
       </Card>
@@ -119,7 +125,9 @@ export default async function GooglePage({ searchParams }: { searchParams: Promi
       <Card title="What the board reads">
         <ul className="list-disc space-y-2 pl-5">
           <li>It saves each workout’s name, start time, active time, and distance, and whether a device measured it.</li>
+          <li>A session guided by Bend counts as verified. Other stretches without a heart rate need someone to confirm them.</li>
           <li>It checks for a heart rate or GPS track to tell a measured workout from a typed one. It does not save them.</li>
+          <li>For the newest workout, it also keeps Google’s name for the type and the app, to help find problems.</li>
           <li>Workouts of any length count. A walk fills a planned session only if you planned a walk.</li>
           <li>Your family sees names and minutes only if you share your workout details.</li>
           <li>It can never change anything in Google Health.</li>

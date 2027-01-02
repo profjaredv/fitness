@@ -58,10 +58,11 @@ export type GoogleReport = {
   /** Records that did not have the expected shape, and the first field that was wrong. */
   unreadable: number
   field: string | null
-  newest: { title: string; at: string } | null
+  /** `type` and `app` are Google's own names. Reports saved before they were added do not have them. */
+  newest: { title: string; at: string; type?: string; app?: string } | null
 }
 
-export const activityKind = pgEnum('activity_kind', ['tonal', 'run', 'other'])
+export const activityKind = pgEnum('activity_kind', ['tonal', 'run', 'stretch', 'other'])
 export const planSource = pgEnum('plan_source', ['tonal', 'manual'])
 export const planStatus = pgEnum('plan_status', ['active', 'finished', 'archived'])
 export const plannedStatus = pgEnum('planned_status', ['planned', 'done', 'missed', 'moved', 'excused'])

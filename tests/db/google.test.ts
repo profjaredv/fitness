@@ -267,3 +267,45 @@ describe('counting only verified workouts', () => {
     await expect(setConfirmed(otis, second, true, at('2026-06-15', '12:01'))).rejects.toThrow('closed')
   })
 })
+
+describe('stretching with Bend', () => {
+  const bend = { recordingMethod: 'UNKNOWN', application: { packageName: 'com.bowerydigital.bend' } }
+  const still = { exerciseType: 'STRETCHING', displayName: 'Stretching', metricsSummary: {} }
+  const planBend = (kind: 'stretch' | 'other' = 'stretch') =>
+    createPlan(nadia, {
+      name: 'Bend', kind, startDate: WEEK, weeks: 4,
+      days: [1, 2, 3].map(weekday => ({ weekday, title: 'Bend', minutes: 10 })),
+    }, at(WEEK, '05:00'))
+  const shown = async () => (await getOwnWeek(nadia, WEEK, now)).planned.map(p => p.status)
+
+  it('fills planned stretches, and trusts Bend but not an unknown app', async () => {
+    await planBend()
+    points = [
+      exercise('b1', WEEK, '07:00', 8, still, bend),
+      exercise('b2', '2026-06-09', '07:00', 10, still, { recordingMethod: 'UNKNOWN' }),
+      exercise('b3', '2026-06-10', '07:00', 10, still, { ...bend, recordingMethod: 'MANUAL' }),
+      exercise('r1', '2026-06-10', '12:00', 30),
+    ]
+    await connectGoogle(nadia, 'code', 'verifier', at(WEEK))
+    await syncGoogleNow(nadia, now)
+    expect((await rows()).map(r => [r.title, r.kind, r.minutes, r.verified])).toEqual([
+      ['Bend', 'stretch', 8, true], ['Stretching', 'stretch', 10, false], ['Bend', 'stretch', 10, false], ['Run', 'run', 30, true],
+    ])
+    expect(await shown()).toEqual(['done', 'done', 'done'])
+    points = [exercise('b4', '2026-06-10', '19:00', 9, still, bend)]
+    await syncGoogleNow(nadia, later(10))
+    expect((await getGoogleConnection(nadia))?.report?.newest).toMatchObject({ title: 'Bend', type: 'STRETCHING', app: 'com.bowerydigital.bend' })
+  })
+
+  it('sorts stretches saved earlier as Other, and fills a plan that was made that way', async () => {
+    points = [exercise('b1', WEEK, '07:00', 8, still, bend)]
+    await connectGoogle(nadia, 'code', 'verifier', at(WEEK))
+    await syncGoogleNow(nadia, now)
+    await getDb().update(sessions).set({ kind: 'other', title: 'Stretching', verified: false })
+    await planBend('other')
+    expect(await shown()).toEqual(['planned', 'planned', 'planned'])
+    await syncGoogleNow(nadia, later(10))
+    expect(await rows()).toMatchObject([{ kind: 'stretch', title: 'Bend', verified: true }])
+    expect(await shown()).toEqual(['done', 'planned', 'planned'])
+  })
+})

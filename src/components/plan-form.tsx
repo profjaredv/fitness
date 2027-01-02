@@ -14,8 +14,13 @@ const weekText = (schedule: ProgramWorkout[], week: number) =>
 
 const list = new Intl.ListFormat('en-US')
 
-export function PlanForm({ today, program }: { today: string; program?: NewProgram }) {
-  const [days, setDays] = useState<number[]>([])
+export function PlanForm({ today, program, bend = false }: {
+  today: string
+  program?: NewProgram
+  /** Starts with a short daily stretch from the Bend app filled in. */
+  bend?: boolean
+}) {
+  const [days, setDays] = useState<number[]>(bend ? [1, 2, 3, 4, 5, 6, 7] : [])
   const schedule = program?.schedule ?? []
   const weeks = [...new Set(schedule.map(w => w.week))]
   const toggle = (day: number) =>
@@ -39,14 +44,14 @@ export function PlanForm({ today, program }: { today: string; program?: NewProgr
             </>
           )}
           <Field label="Plan name">
-            <input className={input} name="name" required maxLength={60} placeholder="Half Marathon" defaultValue={program?.name} />
+            <input className={input} name="name" required maxLength={60} placeholder="Half Marathon" defaultValue={program?.name ?? (bend ? 'Bend' : undefined)} />
           </Field>
           {!program && <fieldset>
             <legend className="mb-1 font-semibold">Type</legend>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-1 min-[22rem]:gap-2">
               {kinds.map(([value, label]) => (
-                <label key={value} className={chip}>
-                  <input type="radio" name="kind" value={value} defaultChecked={value === 'run'} className="sr-only" />
+                <label key={value} className={`${chip} px-0!`}>
+                  <input type="radio" name="kind" value={value} defaultChecked={value === (bend ? 'stretch' : 'run')} className="sr-only" />
                   {label}
                 </label>
               ))}
@@ -110,7 +115,7 @@ export function PlanForm({ today, program }: { today: string; program?: NewProgr
         {schedule.length === 0 && days.map(day => (
           <div key={day} className="mt-4 grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
             <Field label={weekdays[day - 1]!}>
-              <input className={input} name={`title-${day}`} maxLength={60} placeholder={program ? 'Upper body' : 'Easy run'} />
+              <input className={input} name={`title-${day}`} maxLength={60} placeholder={program ? 'Upper body' : bend ? 'Bend' : 'Easy run'} />
             </Field>
             <Field label="Minutes">
               <input
@@ -120,6 +125,7 @@ export function PlanForm({ today, program }: { today: string; program?: NewProgr
                 inputMode="numeric"
                 min={1}
                 max={600}
+                defaultValue={bend ? 10 : undefined}
                 aria-label={`${weekdays[day - 1]} minutes`}
               />
             </Field>

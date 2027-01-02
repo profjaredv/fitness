@@ -1,7 +1,8 @@
+import type { Kind } from './matching.ts'
 import { formatPounds } from './pounds.ts'
 
 type Stats = {
-  kind: 'tonal' | 'run' | 'other'
+  kind: Kind
   minutes: number
   distance: number | null
   details: { seconds?: number; volume?: number } | null

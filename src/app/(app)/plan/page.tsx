@@ -173,6 +173,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           })}
         </ul>
         <Link href="/plan/new" className={`${secondary} mt-3 w-full`}>New plan</Link>
+        {!plans.some(p => p.kind === 'stretch') && (
+          <Link href="/plan/new?from=bend" className={`${secondary} mt-3 w-full`}>Plan stretches with Bend</Link>
+        )}
       </Card>
     </Page>
   )

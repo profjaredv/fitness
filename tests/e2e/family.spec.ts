@@ -295,10 +295,14 @@ test('notifications can be turned on, arrive, and open the conversation', async 
   cdp.on('ServiceWorker.workerRegistrationUpdated', e => (registrationId = e.registrations[0]?.registrationId ?? registrationId))
   await cdp.send('ServiceWorker.enable')
   await expect.poll(() => registrationId).toBeTruthy()
-  await cdp.send('ServiceWorker.deliverPushMessage', { origin: 'http://localhost:3100', registrationId, data: JSON.stringify(notice) })
+  await nadia.evaluate(async () => void (await navigator.serviceWorker.ready))
   const shown = () =>
     nadia.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(n => [n.title, n.body, (n.data as { url: string }).url]))
-  await expect.poll(shown).toEqual([['Admin', 'Need a hand?', notice.url]])
+  // Chrome's test command sometimes drops a push, so send it again. The tag keeps it to one notification.
+  await expect(async () => {
+    await cdp.send('ServiceWorker.deliverPushMessage', { origin: 'http://localhost:3100', registrationId, data: JSON.stringify(notice) })
+    await expect.poll(shown, { timeout: 2_000 }).toEqual([['Admin', 'Need a hand?', notice.url]])
+  }).toPass({ timeout: 10_000 })
   // Reading the conversation takes the notification away.
   await nadia.goto(notice.url!)
   await expect(nadia.getByRole('region', { name: 'Conversation' }).getByText('Need a hand?')).toBeVisible()
@@ -515,6 +519,22 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
   await expect(nadia.getByText('Push Power')).toHaveCount(0)
 })
 
+test('a Bend plan is ready to go in two taps', async () => {
+  await nadia.goto('/plan')
+  await nadia.getByRole('link', { name: 'Plan stretches with Bend' }).tap()
+  await expect(nadia.getByRole('radio', { name: 'Stretch' })).toBeChecked()
+  await nadia.screenshot({ path: 'test-results/shots/bend-390.png', fullPage: true })
+  await nadia.getByRole('button', { name: 'Create plan' }).tap()
+  await expect(nadia).toHaveURL(/\/plan$/)
+  await expect(nadia.getByRole('button', { name: 'End Bend' })).toBeVisible()
+  await expect(nadia.getByText('Bend, 10').first()).toBeVisible()
+  await nadia.screenshot({ path: 'test-results/shots/bend-plan-390.png', fullPage: true })
+  // The later checks count sessions, so this plan ends here.
+  nadia.once('dialog', d => d.accept())
+  await nadia.getByRole('button', { name: 'End Bend' }).tap()
+  await expect(nadia.getByRole('button', { name: 'End Bend' })).toHaveCount(0)
+})
+
 test('the dots show three weeks for everyone', async () => {
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   await db.connect()
@@ -587,8 +607,10 @@ function faintText() {
     })
 }
 
-for (const width of [320, 390, 768, 1200, 1440]) {
-  test(`every screen fits at ${width} px in light and dark`, async () => {
+test('every screen fits at every width, in light and dark', async () => {
+  test.setTimeout(90_000)
+  // Side by side, because each width has a page of its own.
+  await Promise.all([320, 390, 768, 1200, 1440].map(async width => {
     const page = await nadiaContext.newPage()
     await page.setViewportSize({ width, height: 844 })
     for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/me/google', '/me/activities', '/check-in', '/messages', '/messages/family']) {
@@ -597,7 +619,7 @@ for (const width of [320, 390, 768, 1200, 1440]) {
         await page.goto(path)
         await page.screenshot({ path: `test-results/shots/${path.slice(1).replace('/', '-')}-${width}-${colorScheme}.png`, fullPage: true })
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-        expect(extra, path).toBeLessThanOrEqual(0)
+        expect(extra, `${path} at ${width}`).toBeLessThanOrEqual(0)
         if (width === 390) expect(await page.evaluate(faintText), `${path} in ${colorScheme}`).toEqual([])
       }
       const small = await page.evaluate(() =>
@@ -606,11 +628,17 @@ for (const width of [320, 390, 768, 1200, 1440]) {
           .filter(e => (e.closest('label') ?? e).getBoundingClientRect().height < 47.5)
           .map(e => e.outerHTML.slice(0, 80)),
       )
-      expect(small, path).toEqual([])
+      expect(small, `${path} at ${width}`).toEqual([])
+      const spilling = await page.evaluate(() =>
+        [...document.querySelectorAll('main button, main label')]
+          .filter(e => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1)
+          .map(e => e.textContent!.trim().slice(0, 40)),
+      )
+      expect(spilling, `${path} at ${width}`).toEqual([])
     }
     await page.close()
-  })
-}
+  }))
+})
 
 test('removing a person signs them out right away', async () => {
   await admin.goto('/family')

@@ -130,7 +130,7 @@ Better Auth creates its own user, session, account, verification, rate limit, an
 | `push_subscriptions` | endpoint, member_id, session_id, p256dh, auth. Signing out deletes it |
 | `cheers` | No longer used. Copied into `messages` |
 | `tonal_connections` | member_id, tonal_user_id, encrypted_refresh_token, key_version, status, last_synced_at |
-| `plans` | member_id, name, kind (tonal, run, other), source (tonal, manual), tonal_program_id, coach, start_date, weeks, status |
+| `plans` | member_id, name, kind (tonal, run, stretch, other), source (tonal, manual), tonal_program_id, coach, start_date, weeks, status |
 | `plan_days` | plan_id, week_number, weekday, title, kind, target_minutes, target_distance |
 | `planned_sessions` | member_id, plan_id, date, title, kind, status (planned, done, missed, moved, excused), reason, note, session_id |
 | `sessions` | member_id, source (tonal, import, manual), external_id, kind, title, started_at, minutes, distance, rating, details, plan_id, duplicate_of, deleted_at |
@@ -192,6 +192,7 @@ This is an official Google API. It verifies workouts from iPhones (through Apple
 - Sync nightly with Tonal, when the person taps "Sync now", and when they open Today and the last sync is over an hour old.
 - Save the name, start, active time, distance, and whether a device measured it. Do not save heart rate, GPS, or calories.
 - **Measured** means Google's recording method is not manual. When the method is unknown, the workout needs a heart rate or a GPS track.
+- Stretching, mobility, and yoga become the Stretch type. A session from the Bend app counts as verified, because the app times it.
 - Save workouts of every length. A walk counts only toward a planned walk.
 
 ## 8. Plans and logging

@@ -63,5 +63,5 @@ export function Field({ label, children }: { label: string; children: React.Reac
   )
 }
 
-export const kindLabels = { tonal: 'Tonal', run: 'Run', other: 'Other' } as const
+export const kindLabels = { tonal: 'Tonal', run: 'Run', stretch: 'Stretch', other: 'Other' } as const
 export const kinds = Object.entries(kindLabels) as [keyof typeof kindLabels, string][]

@@ -49,9 +49,10 @@ export function StatusLabel({ status: value }: { status: Status }) {
 const kindMarks = {
   tonal: <path d="M3 9.5v5M6.5 7v10M17.5 7v10M21 9.5v5M6.5 12h11" />,
   run: <><circle cx="14.5" cy="4.5" r="1.8" /><path d="m7 9.5 3.5-2 3.5 2-2.5 4.5 3.5 2.500V21M11.5 14 9.5 17H5.5M14 9.5l2 2.500h3" /></>,
+  stretch: <><circle cx="13.2" cy="15.5" r="1.8" /><path d="M4 20 9.500 6.500 20 20M9.500 6.500 9 20" /></>,
   other: <path d="M3 12h4l2.5-6 4.5 12 2.5-6H21" />,
 }
-const kindNames = { tonal: 'Tonal', run: 'Run', other: 'Other' }
+const kindNames = { tonal: 'Tonal', run: 'Run', stretch: 'Stretch', other: 'Other' }
 
 export function KindIcon({ kind }: { kind: keyof typeof kindMarks }) {
   return <><Svg className="size-5">{kindMarks[kind]}</Svg><span className="sr-only">{kindNames[kind]}: </span></>

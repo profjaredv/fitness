@@ -15,8 +15,17 @@ export default async function NewPlanPage({ searchParams }: { searchParams: Prom
   const now = new Date()
   const program = await getNewProgram(member.id, now)
   const today = pacificDate(now)
+  const { from } = await searchParams
 
-  if (!program || (await searchParams).from !== 'tonal') {
+  if (from === 'bend') {
+    return (
+      <Page title="Bend plan" intro="Choose the days you want to stretch.">
+        <PlanForm key="bend" today={today} bend />
+      </Page>
+    )
+  }
+
+  if (!program || from !== 'tonal') {
     return (
       <Page title="New plan">
         {program && (
@@ -24,6 +33,7 @@ export default async function NewPlanPage({ searchParams }: { searchParams: Prom
             Use {program.name} from Tonal
           </Link>
         )}
+        <Link href="/plan/new?from=bend" className={`${secondary} w-full bg-surface text-center`}>Plan stretches with Bend</Link>
         <PlanForm key="manual" today={today} />
       </Page>
     )
