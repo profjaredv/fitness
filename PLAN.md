@@ -124,7 +124,9 @@ Better Auth creates its own user, session, account, verification, rate limit, an
 | `members` | user_id, display_name, color, is_admin, show_details, active |
 | `member_invites` | member_id, token_hash, expires_at |
 | `google_connections` | member_id, encrypted_refresh_token, key_version, status, last_synced_at, last_error |
-| `cheers` | from_member_id, to_member_id, kind, date |
+| `messages` | from_member_id, to_member_id (empty for the whole family), body, nudge |
+| `message_reads` | member_id, thread, read_at |
+| `cheers` | No longer used. Copied into `messages` |
 | `tonal_connections` | member_id, tonal_user_id, encrypted_refresh_token, key_version, status, last_synced_at |
 | `plans` | member_id, name, kind (tonal, run, other), source (tonal, manual), tonal_program_id, coach, start_date, weeks, status |
 | `plan_days` | plan_id, week_number, weekday, title, kind, target_minutes, target_distance |

@@ -1,3 +1,4 @@
+import { InboxLink } from '@/components/inbox-link'
 import { KeepSignedIn } from '@/components/keep-signed-in'
 import { Nav } from '@/components/nav'
 import { requireMember } from '@/server/viewer'
@@ -19,8 +20,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Nav />
       <main
         id="main"
-        className="min-w-0 flex-1 pr-[env(safe-area-inset-right)] pb-[calc(var(--bottom-nav)+2.5rem)] pl-[env(safe-area-inset-left)] desk:pb-12"
+        className="relative min-w-0 flex-1 pr-[env(safe-area-inset-right)] pb-[calc(var(--bottom-nav)+2.5rem)] pl-[env(safe-area-inset-left)] desk:pb-12"
       >
+        <InboxLink />
         {children}
       </main>
     </div>

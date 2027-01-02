@@ -1,6 +1,8 @@
-import { confirmWorkoutAction, sendCheerAction } from '@/app/(app)/actions'
+import Link from 'next/link'
+import { confirmWorkoutAction } from '@/app/(app)/actions'
 import type { BoardMember } from '@/server/weeks'
 import { ActionForm } from './action-form'
+import { Nudges } from './nudges'
 import { secondary } from './ui'
 
 /** What the viewer can do for someone else: confirm their workouts and encourage them. */
@@ -31,23 +33,10 @@ export function Support({ member }: { member: BoardMember }) {
         </section>
       )}
       <section>
-        <h3 className="mb-2 font-display text-2xl">Send {member.name} a message</h3>
-        <div className="grid grid-cols-3 gap-2">
-          <Cheer to={member.id} kind="cheer" text="You’ve got this!" />
-          <Cheer to={member.id} kind="race" text="Catch me if you can!" />
-          <Cheer to={member.id} kind="help" text="Need a hand?" />
-        </div>
+        <h3 className="mb-2 font-display text-2xl">Nudge {member.name}</h3>
+        <Nudges thread={member.id} className="grid grid-cols-2 gap-2" />
+        <Link href={`/messages/${member.id}`} className={`${secondary} mt-2 w-full`}>Write a message</Link>
       </section>
     </div>
-  )
-}
-
-function Cheer({ to, kind, text }: { to: string; kind: string; text: string }) {
-  return (
-    <ActionForm action={sendCheerAction} done="Sent.">
-      <input type="hidden" name="to" value={to} />
-      <input type="hidden" name="kind" value={kind} />
-      <button className={`${secondary} w-full px-1! py-2 text-sm leading-tight`}>{text}</button>
-    </ActionForm>
   )
 }

@@ -5,7 +5,6 @@ import { closeDb, getDb } from '@/db'
 import { googleConnections, members, sessions, weeklyScores } from '@/db/schema'
 import { pacificInstant } from '@/lib/time'
 import { openToken } from '@/lib/tonal/token-box'
-import { getCheers, sendCheer } from '@/server/cheers'
 import {
   checkState, connectGoogle, disconnectGoogle, getGoogleConnection, runDueGoogleSync, startGoogle, syncGoogleIfStale, syncGoogleNow,
 } from '@/server/google'
@@ -267,14 +266,4 @@ describe('counting only verified workouts', () => {
     expect(score).toMatchObject({ done: 1, planned: 2, rulesVersion: 2 })
     await expect(setConfirmed(otis, second, true, at('2026-06-15', '12:01'))).rejects.toThrow('closed')
   })
-})
-
-it('sends the same encouragement once a day, only to the other person', async () => {
-  await sendCheer(otis, nadia, 'cheer', now)
-  await sendCheer(otis, nadia, 'cheer', now)
-  await sendCheer(otis, nadia, 'help', now)
-  await expect(sendCheer(otis, otis, 'cheer', now)).rejects.toThrow('someone else')
-  expect((await getCheers(nadia, now)).map(c => [c.from, c.text]).sort()).toEqual([['Otis', 'Need a hand?'], ['Otis', 'You’ve got this!']])
-  expect(await getCheers(otis, now)).toEqual([])
-  expect(await getCheers(nadia, at('2026-06-12'))).toEqual([])
 })

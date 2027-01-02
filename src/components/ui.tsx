@@ -27,7 +27,8 @@ export function Page({
       <header className="masthead pt-[calc(env(safe-area-inset-top)+1rem)] pb-16 desk:pt-8">
         <RouteLines />
         <div className={`relative mx-auto px-4 md:px-6 ${width} ${wide ? 'md:flex md:items-end md:justify-between' : ''}`}>
-          <div className="flex items-end justify-between gap-4">
+          {/* The messages button sits in the top right corner. */}
+          <div className="flex items-end justify-between gap-4 pr-14">
             <div className="min-w-0">
               <h1 className="font-display text-6xl leading-[0.9] break-words uppercase">{title}</h1>
               {intro && <p className="mt-2 font-semibold">{intro}</p>}

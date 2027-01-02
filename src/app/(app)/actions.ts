@@ -8,10 +8,10 @@ import { isDate, pacificInstant } from '@/lib/time'
 import { getAuth } from '@/server/auth'
 import { checkInInput, sendCheckIn } from '@/server/check-ins'
 import { UserError } from '@/server/guard'
-import { cheerKind, sendCheer } from '@/server/cheers'
 import { disconnectGoogle, syncGoogleNow } from '@/server/google'
 import { createInvite, emailInvite } from '@/server/invites'
 import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
+import { deleteMessage, markRead, messageInput, sendMessage, sendNudge, threadField } from '@/server/messages'
 import * as plans from '@/server/plans'
 import { dismissProgram, getNewProgram, syncNow } from '@/server/sync'
 import { disconnectTonal, setTonalEnabled } from '@/server/tonal'
@@ -217,9 +217,29 @@ export async function confirmWorkoutAction(form: FormData) {
   return run(() => setConfirmed(member.id, id(form), form.get('on') === 'yes', new Date()))
 }
 
-export async function sendCheerAction(form: FormData) {
+// Messages
+
+export async function sendMessageAction(form: FormData) {
   const member = await requireMember()
-  return run(() => sendCheer(member.id, id(form, 'to'), cheerKind.parse(form.get('kind')), new Date()))
+  return run(() =>
+    sendMessage(member.id, threadField.parse(form.get('thread')), messageInput.parse({ id: form.get('id'), body: form.get('body') }), new Date()),
+  )
+}
+
+export async function sendNudgeAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => sendNudge(member.id, threadField.parse(form.get('thread')), text(form, 'nudge'), new Date()))
+}
+
+export async function deleteMessageAction(form: FormData) {
+  const member = await requireMember()
+  return run(() => deleteMessage(member.id, id(form)))
+}
+
+/** Saves that the newest message on the screen was seen. Nothing on the page changes, so nothing is reloaded. */
+export async function markReadAction(thread: string, messageId: string) {
+  const member = await requireMember()
+  await markRead(member.id, threadField.parse(thread), z.uuid().parse(messageId))
 }
 
 export async function sendCheckInAction(form: FormData) {

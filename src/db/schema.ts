@@ -10,6 +10,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -315,7 +316,7 @@ export const reactions = pgTable(
   t => [uniqueIndex('reactions_from_session_emoji_idx').on(t.fromMemberId, t.sessionId, t.emoji)],
 )
 
-/** One tap of encouragement, which the other person sees on their Today screen. */
+/** No longer used. The first version of nudges, which migration 0009 copied into `messages`. */
 export const cheers = pgTable(
   'cheers',
   {
@@ -345,4 +346,31 @@ export const jobRuns = pgTable(
     error: text('error'),
   },
   t => [uniqueIndex('job_runs_job_period_idx').on(t.job, t.period)],
+)
+
+/** A message to one person, or to the whole family when `to_member_id` is empty. */
+export const messages = pgTable(
+  'messages',
+  {
+    id: id(),
+    fromMemberId: uuid('from_member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+    toMemberId: uuid('to_member_id').references(() => members.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    /** Which one-tap message this was, or null when it was typed. */
+    nudge: text('nudge'),
+    createdAt: createdAt(),
+  },
+  t => [
+    index('messages_to_idx').on(t.toMemberId, t.createdAt),
+    index('messages_from_idx').on(t.fromMemberId, t.createdAt),
+  ],
+)
+
+/** How far each person has read. The thread is `family` or the other person's member ID. */
+export const messageReads = pgTable(
+  'message_reads',
+  { memberId: memberId(), thread: text('thread').notNull(), readAt: utc('read_at').notNull() },
+  t => [primaryKey({ columns: [t.memberId, t.thread] })],
 )

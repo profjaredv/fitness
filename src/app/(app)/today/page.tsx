@@ -8,7 +8,8 @@ import { Gauge } from '@/components/gauge'
 import { AwardIcon, StatusLabel, Verified } from '@/components/icons'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, longDate, pacificDate, weekDates, weekday, weekStartOf } from '@/lib/time'
-import { getCheers } from '@/server/cheers'
+import { getUnread } from '@/server/messages'
+import { FAMILY } from '@/lib/nudges'
 import { chase } from '@/lib/awards'
 import { HABIT_POINTS, isVerified, nextSessionPoints } from '@/lib/scoring'
 import { checkInWeek, getCheckIn } from '@/server/check-ins'
@@ -29,7 +30,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const loggedId = (await searchParams).logged
 
   after(() => syncGoogleIfStale(member.id, new Date()))
-  const [week, next, activity, unrated, sent, logged, program, cheers, board] = await Promise.all([
+  const [week, next, activity, unrated, sent, logged, program, unread, board] = await Promise.all([
     getOwnWeek(member.id, thisWeek, now),
     getOwnWeek(member.id, addDays(thisWeek, 7), now),
     getActivity(member.id, now),
@@ -37,7 +38,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     checkIn ? getCheckIn(member.id, checkIn) : null,
     typeof loggedId === 'string' && /^[0-9a-f-]{36}$/.test(loggedId) ? getWorkout(member.id, loggedId) : null,
     getNewProgram(member.id, now),
-    getCheers(member.id, now),
+    getUnread(member.id),
     getBoard(member.id, thisWeek, now),
   ])
   const mine = board.find(m => m.id === member.id)
@@ -140,15 +141,23 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </Link>
       )}
 
-      {cheers.length > 0 && (
+      {unread.length > 0 && (
         <section aria-label="From your family">
           <ul className="space-y-3">
-            {cheers.map((c, i) => (
-              <li key={c.id} className="pop flex items-center gap-3" style={{ animationDelay: `${i * 0.12}s` }}>
-                <Avatar name={c.from} color={c.color} />
-                <span className={`${panel} min-w-0 rounded-bl-md px-4 py-3 text-lg break-words`}><b>{c.from}:</b> {c.text}</span>
+            {unread.slice(0, 3).map((m, i) => (
+              <li key={m.id} className="pop" style={{ animationDelay: `${i * 0.12}s` }}>
+                <Link href={`/messages/${m.thread}`} className="press flex items-center gap-3">
+                  <Avatar name={m.from} color={m.color} />
+                  <span className={`${panel} min-w-0 rounded-bl-md px-4 py-3 text-lg`}>
+                    {m.thread === FAMILY && <span className="block text-sm text-muted">To the family</span>}
+                    <span className="line-clamp-3 break-words"><b>{m.from}:</b> {m.body}</span>
+                  </span>
+                </Link>
               </li>
             ))}
+            {unread.length > 3 && (
+              <li><Link href="/messages" className="inline-flex min-h-12 items-center font-bold underline">See all {unread.length} new messages</Link></li>
+            )}
           </ul>
         </section>
       )}

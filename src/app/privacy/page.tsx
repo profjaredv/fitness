@@ -21,6 +21,7 @@ export default function PrivacyPage() {
           <ul className={list}>
             <li>Your name, your email address, and when you signed in.</li>
             <li>Your plans, workouts, effort ratings, notes, check-ins, and weekly scores.</li>
+            <li>The messages you send on the board.</li>
             <li>If you connect Google Health or Tonal, an encrypted token that lets the board read your workouts.</li>
           </ul>
         </Card>
@@ -45,6 +46,7 @@ export default function PrivacyPage() {
             <li>Your family sees your planned sessions, which are done, your score, and that you finished a workout.</li>
             <li>They see workout names, minutes, effort, and pounds only if you turn that on.</li>
             <li>Your pounds always count in the family total.</li>
+            <li>The whole family sees messages in the family chat. Only you and the other person see a private one.</li>
             <li>Railway hosts the app and its database. Resend delivers its emails. Nobody else receives your data.</li>
           </ul>
         </Card>

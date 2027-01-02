@@ -64,6 +64,13 @@
       "when": 1798524617439,
       "tag": "0008_race_cheer",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798850451271,
+      "tag": "0009_messages",
+      "breakpoints": true
     }
   ]
 }

@@ -44,11 +44,12 @@ test.afterAll(async () => {
 })
 
 test('every screen sends a signed-out visitor to sign in', async ({ page, request }) => {
-  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal', '/me/google', '/me/activities']) {
+  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal', '/me/google', '/me/activities', '/messages', '/messages/family']) {
     await page.goto(path)
     await expect(page, path).toHaveURL(/\/sign-in$/)
   }
   expect(await (await request.get('/api/auth/get-session')).json()).toBeNull()
+  expect((await request.get('/api/messages/unread')).status()).toBe(401)
   // Google links to this page, so it has to open without signing in.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('link', { name: 'Privacy' }).click()
@@ -156,8 +157,9 @@ test('a member signs in, makes a plan, and cannot open the admin screen', async 
   await nadia.getByLabel('Plan name').fill('Half Marathon')
   for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
     await nadia.getByRole('checkbox', { name: day }).check({ force: true })
+    // Every day, so that the test works whichever day it runs on.
+    await nadia.getByRole('textbox', { name: day }).fill('Hill repeats')
   }
-  await nadia.getByRole('textbox', { name: 'Monday' }).fill('Hill repeats')
   await nadia.getByRole('button', { name: 'Create plan' }).click()
   await expect(nadia).toHaveURL(/\/plan$/)
   await expect(nadia.getByText('(today)')).toBeVisible()
@@ -193,7 +195,7 @@ test('the board ranks people and hides private details', async () => {
 })
 
 test('someone else confirms a typed workout and sends encouragement', async () => {
-  await expect(admin.getByText('Hill repeats').filter({ visible: true })).toBeVisible()
+  await expect(admin.getByText('Hill repeats').filter({ visible: true }).first()).toBeVisible()
   await admin.getByRole('button', { name: /^Confirm .*a self-reported workout/ }).filter({ visible: true }).tap()
   await expect(admin.getByText('You confirmed this.').filter({ visible: true })).toBeVisible()
   await admin.getByRole('button', { name: 'You’ve got this!' }).filter({ visible: true }).tap()
@@ -202,6 +204,60 @@ test('someone else confirms a typed workout and sends encouragement', async () =
   await nadia.goto('/today')
   await expect(nadia.getByText('Admin: You’ve got this!')).toBeVisible()
   await expect(nadia.getByText('Verified').first()).toBeVisible()
+})
+
+test('two people write to each other, and new messages show up by themselves', async () => {
+  const inbox = nadia.getByRole('link', { name: 'Messages, 1 new' })
+  await expect(inbox).toBeVisible()
+  await inbox.tap()
+  await nadia.getByRole('link', { name: /Admin.*You’ve got this!/ }).tap()
+  await expect(nadia.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible()
+  await expect(nadia.getByRole('link', { name: 'Messages', exact: true })).toBeVisible()
+  await nadia.getByLabel('Message Admin').fill('Thanks! Your turn.')
+  await expect(nadia.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 })
+  await nadia.getByRole('button', { name: 'Send', exact: true }).tap()
+  const talk = nadia.getByRole('region', { name: 'Conversation' })
+  await expect(talk.getByText('Thanks! Your turn.')).toBeVisible()
+  await expect(nadia.getByLabel('Message Admin')).toHaveValue('')
+
+  await admin.goto('/today')
+  await admin.getByRole('link', { name: /Nadia:.*Your turn/ }).tap()
+  const theirs = admin.getByRole('region', { name: 'Conversation' })
+  await expect(theirs.getByText('Thanks! Your turn.')).toBeVisible()
+  await admin.getByRole('button', { name: 'Nice work!' }).tap()
+  await expect(theirs.getByText('Nice work!')).toBeVisible()
+  await admin.getByRole('button', { name: 'Nice work!' }).tap()
+  await expect(admin.getByText('You already sent that one today.')).toBeVisible()
+  // Nadia's phone is still open on the conversation.
+  await expect(talk.getByText('Nice work!')).toBeVisible({ timeout: 9000 })
+  await nadia.screenshot({ path: 'test-results/shots/thread-390.png' })
+
+  await talk.getByText('Thanks! Your turn.').tap()
+  nadia.once('dialog', d => d.accept())
+  await talk.getByRole('button', { name: 'Delete message' }).filter({ visible: true }).tap()
+  await expect(talk.getByText('Thanks! Your turn.')).toHaveCount(0)
+
+  await nadia.goto('/messages/family')
+  await nadia.getByRole('button', { name: 'Who’s working out today?' }).tap()
+  await expect(nadia.getByRole('region', { name: 'Conversation' }).getByText('Who’s working out today?')).toBeVisible()
+  await admin.goto('/messages/family')
+  await admin.getByLabel('Message everyone').fill('Me, after dinner. Anyone want to join for a long walk around the lake?')
+  await admin.getByRole('button', { name: 'Send', exact: true }).tap()
+  await expect(admin.getByRole('region', { name: 'Conversation' }).getByText('Me, after dinner.')).toBeVisible()
+  await nadia.goto('/messages')
+  await expect(nadia.getByRole('link', { name: /Everyone/ })).toBeVisible()
+  // A long conversation opens at the newest message, with the button in reach.
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
+  await db.connect()
+  await db.query(`insert into messages (from_member_id, body, created_at)
+    select m.id, 'Message number ' || n, now() - (41 - n) * interval '1 second' from members m, generate_series(1, 40) n where display_name = 'Omar'`)
+  await db.end()
+  await nadia.getByRole('link', { name: /Everyone/ }).tap()
+  await expect(nadia.getByText('Message number 40', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(nadia.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 })
+  await nadia.screenshot({ path: 'test-results/shots/long-thread-390.png' })
+  await nadia.goto('/messages/not-a-person')
+  await expect(nadia.getByRole('region', { name: 'Conversation' })).toHaveCount(0)
 })
 
 test('Google Health opens Google\'s own screen and refuses an answer nobody asked for', async ({ request }) => {
@@ -481,7 +537,7 @@ for (const width of [320, 390, 768, 1200, 1440]) {
   test(`every screen fits at ${width} px in light and dark`, async () => {
     const page = await nadiaContext.newPage()
     await page.setViewportSize({ width, height: 844 })
-    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/me/google', '/me/activities', '/check-in']) {
+    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/me/google', '/me/activities', '/check-in', '/messages', '/messages/family']) {
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
         await page.goto(path)
