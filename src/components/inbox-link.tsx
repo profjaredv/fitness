@@ -19,7 +19,11 @@ export function InboxLink() {
         const response = await fetch('/api/messages/unread')
         if (!response.ok) return
         const body = (await response.json()) as { unread: number }
-        if (current) setUnread(body.unread)
+        if (!current) return
+        setUnread(body.unread)
+        // The number on the home screen icon, where the phone has one.
+        if (body.unread > 0) void navigator.setAppBadge?.(body.unread).catch(() => {})
+        else void navigator.clearAppBadge?.().catch(() => {})
       } catch {
         // No connection. The next check tries again.
       }

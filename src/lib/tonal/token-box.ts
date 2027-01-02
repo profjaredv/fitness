@@ -1,4 +1,4 @@
-// Encrypts Tonal and Google refresh tokens with AES-256-GCM. The member ID is authenticated along with the token,
+// Encrypts Tonal and Google refresh tokens, and the key for notifications, with AES-256-GCM. The member ID is authenticated along with the token,
 // so a token copied onto another member's row cannot be opened.
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 
@@ -19,7 +19,7 @@ export function hasTokenKey() {
   }
 }
 
-type Service = 'tonal' | 'google'
+type Service = 'tonal' | 'google' | 'push'
 const context = (memberId: string, version: number, service: Service) =>
   Buffer.from(`${service}-refresh-token:v${version}:${memberId}`)
 

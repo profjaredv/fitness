@@ -260,6 +260,60 @@ test('two people write to each other, and new messages show up by themselves', a
   await expect(nadia.getByRole('region', { name: 'Conversation' })).toHaveCount(0)
 })
 
+test('notifications can be turned on, arrive, and open the conversation', async () => {
+  const notices = () =>
+    existsSync('.push.e2e.jsonl') ? readFileSync('.push.e2e.jsonl', 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, string>) : []
+  await nadiaContext.grantPermissions(['notifications'], { origin: 'http://localhost:3100' })
+  // Tests never contact a real notification service, so the browser's own subscription is invented.
+  await nadia.addInitScript(() => {
+    const fake = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/invented',
+      toJSON: () => ({ endpoint: fake.endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }),
+      unsubscribe: async () => (sessionStorage.removeItem('fake-push'), true),
+    }
+    PushManager.prototype.subscribe = async () => (sessionStorage.setItem('fake-push', 'on'), fake as unknown as PushSubscription)
+    PushManager.prototype.getSubscription = async () => (sessionStorage.getItem('fake-push') ? (fake as unknown as PushSubscription) : null)
+    Notification.requestPermission = async () => 'granted'
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+  })
+  await nadia.goto('/today')
+  await nadia.screenshot({ path: 'test-results/shots/push-prompt-390.png', fullPage: true })
+  await nadia.getByRole('button', { name: 'Turn on notifications' }).tap()
+  await expect(nadia.getByText('On for this device.')).toBeVisible()
+  await expect.poll(() => notices().at(-1)?.title).toBe('Notifications are on')
+
+  await admin.goto('/messages')
+  await admin.getByRole('link', { name: /^Nadia/ }).tap()
+  await admin.getByRole('button', { name: 'Need a hand?' }).tap()
+  await expect.poll(() => notices().at(-1)?.body).toBe('Need a hand?')
+  const notice = notices().at(-1)!
+  expect(notice.title).toBe('Admin')
+
+  // The background worker shows what the server sent.
+  const cdp = await nadiaContext.newCDPSession(nadia)
+  let registrationId = ''
+  cdp.on('ServiceWorker.workerRegistrationUpdated', e => (registrationId = e.registrations[0]?.registrationId ?? registrationId))
+  await cdp.send('ServiceWorker.enable')
+  await expect.poll(() => registrationId).toBeTruthy()
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: 'http://localhost:3100', registrationId, data: JSON.stringify(notice) })
+  const shown = () =>
+    nadia.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(n => [n.title, n.body, (n.data as { url: string }).url]))
+  await expect.poll(shown).toEqual([['Admin', 'Need a hand?', notice.url]])
+  // Reading the conversation takes the notification away.
+  await nadia.goto(notice.url!)
+  await expect(nadia.getByRole('region', { name: 'Conversation' }).getByText('Need a hand?')).toBeVisible()
+  await expect.poll(shown).toEqual([])
+
+  await nadia.goto('/me')
+  await nadia.getByRole('button', { name: 'Turn off on this device' }).tap()
+  await expect(nadia.getByRole('button', { name: 'Turn on notifications' })).toBeVisible()
+  const before = notices().length
+  await admin.getByRole('button', { name: 'Want to work out together?' }).tap()
+  await expect(admin.getByRole('region', { name: 'Conversation' }).getByText('Want to work out together?')).toBeVisible()
+  await nadia.waitForTimeout(500)
+  expect(notices()).toHaveLength(before)
+})
+
 test('Google Health opens Google\'s own screen and refuses an answer nobody asked for', async ({ request }) => {
   const url = 'http://localhost:3100'
   const elsewhere = await nadiaContext.request.post('/api/google/connect', { headers: { Origin: 'https://evil.example' }, maxRedirects: 0 })

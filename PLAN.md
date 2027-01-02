@@ -126,6 +126,8 @@ Better Auth creates its own user, session, account, verification, rate limit, an
 | `google_connections` | member_id, encrypted_refresh_token, key_version, status, last_synced_at, last_error |
 | `messages` | from_member_id, to_member_id (empty for the whole family), body, nudge |
 | `message_reads` | member_id, thread, read_at |
+| `push_keys` | public_key, encrypted_private_key, key_version |
+| `push_subscriptions` | endpoint, member_id, session_id, p256dh, auth. Signing out deletes it |
 | `cheers` | No longer used. Copied into `messages` |
 | `tonal_connections` | member_id, tonal_user_id, encrypted_refresh_token, key_version, status, last_synced_at |
 | `plans` | member_id, name, kind (tonal, run, other), source (tonal, manual), tonal_program_id, coach, start_date, weeks, status |

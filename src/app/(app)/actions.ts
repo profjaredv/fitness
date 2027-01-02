@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect, unstable_rethrow } from 'next/navigation'
+import { after } from 'next/server'
 import { z } from 'zod'
 import { isDate, pacificInstant } from '@/lib/time'
 import { getAuth } from '@/server/auth'
@@ -13,9 +14,10 @@ import { createInvite, emailInvite } from '@/server/invites'
 import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
 import { deleteMessage, markRead, messageInput, sendMessage, sendNudge, threadField } from '@/server/messages'
 import * as plans from '@/server/plans'
+import { confirmPush, hasPush, notifyMessage, removePush, savePush, subscriptionInput } from '@/server/push'
 import { dismissProgram, getNewProgram, syncNow } from '@/server/sync'
 import { disconnectTonal, setTonalEnabled } from '@/server/tonal'
-import { requireAdmin, requireMember } from '@/server/viewer'
+import { requireAdmin, requireDevice, requireMember } from '@/server/viewer'
 import { closeReopenedWeek, reopenWeek, setVerifiedOnly } from '@/server/weeks'
 import { deleteWorkout, logWorkout, matchToday, setConfirmed, setMatch, splitCopy, updateWorkout, workoutInput } from '@/server/workouts'
 
@@ -219,16 +221,27 @@ export async function confirmWorkoutAction(form: FormData) {
 
 // Messages
 
+/** Saves a message, then tells the other phones about it without making the sender wait. */
+async function sendAndNotify(send: () => Promise<string | null>) {
+  const sent: string[] = []
+  const result = await run(async () => {
+    const saved = await send()
+    if (saved) sent.push(saved)
+  })
+  for (const messageId of sent) after(() => notifyMessage(messageId, new Date()))
+  return result
+}
+
 export async function sendMessageAction(form: FormData) {
   const member = await requireMember()
-  return run(() =>
+  return sendAndNotify(async () =>
     sendMessage(member.id, threadField.parse(form.get('thread')), messageInput.parse({ id: form.get('id'), body: form.get('body') }), new Date()),
   )
 }
 
 export async function sendNudgeAction(form: FormData) {
   const member = await requireMember()
-  return run(() => sendNudge(member.id, threadField.parse(form.get('thread')), text(form, 'nudge'), new Date()))
+  return sendAndNotify(async () => sendNudge(member.id, threadField.parse(form.get('thread')), text(form, 'nudge'), new Date()))
 }
 
 export async function deleteMessageAction(form: FormData) {
@@ -254,6 +267,28 @@ export async function sendCheckInAction(form: FormData) {
   )
   if (result) return result
   redirect('/today')
+}
+
+// Notifications
+
+export async function savePushAction(subscription: string): Promise<ActionResult> {
+  const { member, sessionId } = await requireDevice()
+  return run(async () => {
+    const { data, error } = subscriptionInput.safeParse(JSON.parse(String(subscription)))
+    if (error) throw new UserError('This browser’s notifications are not supported.')
+    await savePush(member.id, sessionId, data)
+    after(() => confirmPush(data))
+  })
+}
+
+export async function hasPushAction(endpoint: string) {
+  const member = await requireMember()
+  return hasPush(member.id, String(endpoint))
+}
+
+export async function removePushAction(endpoint: string) {
+  const member = await requireMember()
+  await removePush(member.id, String(endpoint))
 }
 
 // Me

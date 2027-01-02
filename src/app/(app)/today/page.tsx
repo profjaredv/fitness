@@ -6,6 +6,7 @@ import { FamilyActivity } from '@/components/family-activity'
 import { Card, Page, panel, primary } from '@/components/ui'
 import { Gauge } from '@/components/gauge'
 import { AwardIcon, StatusLabel, Verified } from '@/components/icons'
+import { PushSettings } from '@/components/push-settings'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, longDate, pacificDate, weekDates, weekday, weekStartOf } from '@/lib/time'
 import { getUnread } from '@/server/messages'
@@ -14,6 +15,7 @@ import { chase } from '@/lib/awards'
 import { HABIT_POINTS, isVerified, nextSessionPoints } from '@/lib/scoring'
 import { checkInWeek, getCheckIn } from '@/server/check-ins'
 import { syncGoogleIfStale } from '@/server/google'
+import { getPushKey } from '@/server/push'
 import { getNewProgram } from '@/server/sync'
 import { requireMember } from '@/server/viewer'
 import { getActivity, getBoard, getOwnWeek } from '@/server/weeks'
@@ -30,7 +32,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const loggedId = (await searchParams).logged
 
   after(() => syncGoogleIfStale(member.id, new Date()))
-  const [week, next, activity, unrated, sent, logged, program, unread, board] = await Promise.all([
+  const [week, next, activity, unrated, sent, logged, program, unread, board, pushKey] = await Promise.all([
     getOwnWeek(member.id, thisWeek, now),
     getOwnWeek(member.id, addDays(thisWeek, 7), now),
     getActivity(member.id, now),
@@ -40,6 +42,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     getNewProgram(member.id, now),
     getUnread(member.id),
     getBoard(member.id, thisWeek, now),
+    getPushKey(),
   ])
   const mine = board.find(m => m.id === member.id)
   const race = mine?.rank ? chase(board, member.id, false) : null
@@ -161,6 +164,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           </ul>
         </section>
       )}
+
+      {pushKey && <PushSettings publicKey={pushKey} prompt />}
 
       <Card title="Earn more points">
         {todo.length === 0 && <p className="text-muted">Nothing else to do right now.</p>}

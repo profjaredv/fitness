@@ -34,12 +34,20 @@ async function activeMember(memberId: string) {
   return person ?? null
 }
 
-/** The sender's row lock makes their messages save one at a time, so that the limits hold. */
-async function send(fromId: string, thread: string, now: Date, message: { id?: string; body: string; nudge?: string }) {
+/**
+ * Returns the new message's ID, or null when it was already saved. The sender's row lock makes their messages
+ * save one at a time, so that the limits hold.
+ */
+async function send(
+  fromId: string,
+  thread: string,
+  now: Date,
+  message: { id?: string; body: string; nudge?: string },
+): Promise<string | null> {
   if (thread === fromId) throw new UserError('Send this to someone else.')
   if (thread !== FAMILY && !(await activeMember(thread))) throw new UserError('That person was not found.')
   const toMemberId = thread === FAMILY ? null : thread
-  await asMember(fromId, async tx => {
+  return asMember(fromId, async tx => {
     const since = (at: Date) => and(eq(messages.fromMemberId, fromId), gte(messages.createdAt, at))
     const [recent] = await tx.select({ n: count() }).from(messages).where(since(new Date(now.getTime() - 60_000)))
     if (recent!.n >= PER_MINUTE) throw new UserError('That is a lot of messages. Wait a minute and try again.')
@@ -50,7 +58,12 @@ async function send(fromId: string, thread: string, now: Date, message: { id?: s
         .where(and(since(pacificInstant(pacificDate(now))), inThread(fromId, thread), eq(messages.nudge, message.nudge)))
       if (sent) throw new UserError('You already sent that one today.')
     }
-    await tx.insert(messages).values({ fromMemberId: fromId, toMemberId, createdAt: now, ...message }).onConflictDoNothing()
+    const [saved] = await tx
+      .insert(messages)
+      .values({ fromMemberId: fromId, toMemberId, createdAt: now, ...message })
+      .onConflictDoNothing()
+      .returning({ id: messages.id })
+    return saved?.id ?? null
   })
 }
 
@@ -60,7 +73,7 @@ export const sendMessage = (fromId: string, thread: string, input: z.infer<typeo
 export async function sendNudge(fromId: string, thread: string, nudge: string, now: Date) {
   const texts: Record<string, string> = thread === FAMILY ? familyNudges : personNudges
   if (!Object.hasOwn(texts, nudge)) throw new UserError('That nudge was not found.')
-  await send(fromId, thread, now, { body: texts[nudge]!, nudge })
+  return send(fromId, thread, now, { body: texts[nudge]!, nudge })
 }
 
 export async function deleteMessage(memberId: string, id: string) {

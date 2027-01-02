@@ -26,6 +26,7 @@ export default defineConfig({
       GOOGLE_CLIENT_ID: 'test-client',
       GOOGLE_CLIENT_SECRET: 'test-secret',
       EMAIL_OUTBOX_FILE: '.outbox.e2e.jsonl',
+      PUSH_OUTBOX_FILE: '.push.e2e.jsonl',
     },
   },
 })

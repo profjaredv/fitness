@@ -47,7 +47,10 @@ export default function PrivacyPage() {
             <li>They see workout names, minutes, effort, and pounds only if you turn that on.</li>
             <li>Your pounds always count in the family total.</li>
             <li>The whole family sees messages in the family chat. Only you and the other person see a private one.</li>
-            <li>Railway hosts the app and its database. Resend delivers its emails. Nobody else receives your data.</li>
+            <li>
+              Railway hosts the app and its database. Resend delivers its emails. If you turn on notifications, Apple, Google, or your browser’s
+              maker delivers them, and the text is encrypted so that they cannot read it. Nobody else receives your data.
+            </li>
           </ul>
         </Card>
         <Card title="Stopping and deleting">

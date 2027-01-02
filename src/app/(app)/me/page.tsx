@@ -2,12 +2,14 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { signOutAction, signOutEverywhereAction, updateProfileAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
+import { PushSettings } from '@/components/push-settings'
 import { TrophyShelf } from '@/components/trophy-shelf'
 import { Card, Field, input, Page, panel, secondary } from '@/components/ui'
 import { levelFor, trophies } from '@/lib/awards'
 import { weekLabel } from '@/lib/time'
 import { WorkoutList } from '@/components/workout-list'
 import { getGoogleConnection } from '@/server/google'
+import { getPushKey } from '@/server/push'
 import { getTonalConnection } from '@/server/tonal'
 import { requireMember } from '@/server/viewer'
 import { closeDueWeeks, getCareer, getHistory } from '@/server/weeks'
@@ -18,12 +20,13 @@ export const metadata: Metadata = { title: 'Me' }
 export default async function MePage() {
   const member = await requireMember()
   await closeDueWeeks(new Date())
-  const [history, workouts, tonal, google, career] = await Promise.all([
+  const [history, workouts, tonal, google, career, pushKey] = await Promise.all([
     getHistory(member.id),
     getRecentWorkouts(member.id, 3),
     getTonalConnection(member.id),
     getGoogleConnection(member.id),
     getCareer(member.id),
+    getPushKey(),
   ])
   const { level, into, size } = levelFor(career.points)
   const facts = [
@@ -87,6 +90,8 @@ export default async function MePage() {
           ))}
         </ul>
       </Card>
+
+      {pushKey && <PushSettings publicKey={pushKey} />}
 
       <Card title="Google Health">
         <p className="text-muted">Verifies runs and other workouts from Garmin, Apple Watch, and other devices.</p>

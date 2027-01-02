@@ -17,7 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { authUser } from './auth-schema.ts'
+import { authSession, authUser } from './auth-schema.ts'
 import type { ProgramWorkout } from '../lib/program.ts'
 
 export * from './auth-schema.ts'
@@ -373,4 +373,28 @@ export const messageReads = pgTable(
   'message_reads',
   { memberId: memberId(), thread: text('thread').notNull(), readAt: utc('read_at').notNull() },
   t => [primaryKey({ columns: [t.memberId, t.thread] })],
+)
+
+/** The board's own keys for sending notifications. One row. */
+export const pushKeys = pgTable('push_keys', {
+  id: integer('id').primaryKey().default(1),
+  publicKey: text('public_key').notNull(),
+  encryptedPrivateKey: text('encrypted_private_key').notNull(),
+  keyVersion: smallint('key_version').notNull(),
+})
+
+/** One device that gets notifications. It belongs to a sign-in, so signing out ends it. */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    endpoint: text('endpoint').primaryKey(),
+    memberId: memberId(),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => authSession.id, { onDelete: 'cascade' }),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt: createdAt(),
+  },
+  t => [index('push_subscriptions_member_idx').on(t.memberId)],
 )
