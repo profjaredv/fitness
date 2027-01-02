@@ -10,7 +10,7 @@ const list = 'list-disc space-y-2 pl-5'
 export default function PrivacyPage() {
   return (
     <main className="pb-12">
-      <Page title="Privacy" intro="Family Training Board. Last updated December 28, 2026.">
+      <Page title="Privacy" intro="Family Training Board. Last updated January 2, 2027.">
         <Card title="What this is">
           <p>
             Family Training Board is a private app where one family shares weekly workout plans and progress. Only people
@@ -20,6 +20,7 @@ export default function PrivacyPage() {
         <Card title="What it stores">
           <ul className={list}>
             <li>Your name, your email address, and when you signed in.</li>
+            <li>Your weekly goal, and your age range if you add it. Only you see your age range.</li>
             <li>Your plans, workouts, effort ratings, notes, check-ins, and weekly scores.</li>
             <li>The messages you send on the board.</li>
             <li>If you connect Google Health or Tonal, an encrypted token that lets the board read your workouts.</li>
@@ -43,7 +44,7 @@ export default function PrivacyPage() {
         </Card>
         <Card title="Who can see it">
           <ul className={list}>
-            <li>Your family sees your planned sessions, which are done, your score, and that you finished a workout.</li>
+            <li>Your family sees your planned sessions, which are done, your score, your total minutes and weekly goal, and that you finished a workout.</li>
             <li>They see workout names, minutes, effort, and pounds only if you turn that on.</li>
             <li>Your pounds always count in the family total.</li>
             <li>The whole family sees messages in the family chat. Only you and the other person see a private one.</li>

@@ -8,6 +8,7 @@ import { Card, Field, input, Page, panel, secondary } from '@/components/ui'
 import { levelFor, trophies } from '@/lib/awards'
 import { weekLabel } from '@/lib/time'
 import { WorkoutList } from '@/components/workout-list'
+import { getGoals } from '@/server/goals'
 import { getGoogleConnection } from '@/server/google'
 import { getPushKey } from '@/server/push'
 import { getTonalConnection } from '@/server/tonal'
@@ -20,13 +21,14 @@ export const metadata: Metadata = { title: 'Me' }
 export default async function MePage() {
   const member = await requireMember()
   await closeDueWeeks(new Date())
-  const [history, workouts, tonal, google, career, pushKey] = await Promise.all([
+  const [history, workouts, tonal, google, career, pushKey, goals] = await Promise.all([
     getHistory(member.id),
     getRecentWorkouts(member.id, 3),
     getTonalConnection(member.id),
     getGoogleConnection(member.id),
     getCareer(member.id),
     getPushKey(),
+    getGoals(member.id, new Date()),
   ])
   const { level, into, size } = levelFor(career.points)
   const facts = [
@@ -54,6 +56,17 @@ export default async function MePage() {
           ))}
         </dl>
       </section>
+
+      <Card title="Weekly goal">
+        <Link href="/me/goal" className="flex min-h-12 items-center justify-between gap-3 font-semibold">
+          <span className="min-w-0 break-words">
+            {goals.current ? `${goals.current.minutes} minutes a week` : 'Set your goal'}
+            {member.purpose && <span className="block font-normal text-muted">{member.purpose}</span>}
+            {goals.next && <span className="block font-normal text-muted">{goals.next.minutes} minutes from next Monday</span>}
+          </span>
+          <span aria-hidden="true">→</span>
+        </Link>
+      </Card>
 
       <TrophyShelf trophies={trophies(career)} />
 
@@ -121,7 +134,7 @@ export default async function MePage() {
             </span>
           </label>
           <p className="text-muted">
-            Your family always sees your planned sessions, which ones are done or self-reported, and your score. The pounds you lift always count in
+            Your family always sees your planned sessions, which ones are done or self-reported, your score, and your total minutes against your weekly goal. The pounds you lift always count in
             the family total, and your own number shows only if you share details. Your notes, reasons, and check-in
             answers stay private.
           </p>

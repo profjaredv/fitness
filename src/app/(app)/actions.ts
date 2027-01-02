@@ -11,6 +11,7 @@ import { checkInInput, sendCheckIn } from '@/server/check-ins'
 import { UserError } from '@/server/guard'
 import { disconnectGoogle, syncGoogleNow } from '@/server/google'
 import { createInvite, emailInvite } from '@/server/invites'
+import { goalInput, setGoal } from '@/server/goals'
 import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
 import { deleteMessage, markRead, messageInput, sendMessage, sendNudge, threadField } from '@/server/messages'
 import * as plans from '@/server/plans'
@@ -299,6 +300,23 @@ export async function updateProfileAction(form: FormData) {
     updateProfile(
       member.id,
       profileInput.parse({ name: text(form, 'name'), showDetails: form.get('showDetails') === 'on' }),
+    ),
+  )
+}
+
+export async function setGoalAction(form: FormData) {
+  const member = await requireMember()
+  return run(() =>
+    setGoal(
+      member.id,
+      goalInput.parse({
+        level: form.get('level'),
+        minutes: number(form, 'minutes'),
+        ageRange: text(form, 'ageRange') || null,
+        purpose: text(form, 'purpose'),
+        sharePurpose: form.get('sharePurpose') === 'on',
+      }),
+      new Date(),
     ),
   )
 }

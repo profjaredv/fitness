@@ -64,6 +64,7 @@ export function PersonPanel({ member: m, viewerId, week, onClose }: {
       <div className="p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
         <WeekStrip days={m.days} dates={week.dates} today={week.today} />
         <div className="mt-3"><StripKey /></div>
+        {m.purpose && <p className="mt-4 text-lg"><b>Goal:</b> {m.purpose}</p>}
         <Awards member={m} />
         <div className="mt-4 flex items-start justify-between gap-4">
           <div className="min-w-0">

@@ -42,18 +42,36 @@ export function placesGained(before: PastWeek[], memberId: string, rank: number 
   return old && rank ? old - rank : null
 }
 
-export type Award = 'perfect' | 'pounds' | 'miles'
-type Entry = { id: string; planned: number; done: number; pounds: number; miles: number; shares: boolean }
+export type Award = 'perfect' | 'minutes' | 'pounds' | 'miles' | 'easy'
+type Entry = { id: string; planned: number; done: number; minutes: number; pounds: number; miles: number; shares: boolean }
 
-/** The week's badges. Only people who share their details compete for pounds and miles, so a badge reveals nothing. */
+type Effort = { id: string; rank: number | null; minutes: number; goal: number; active: number }
+
+/**
+ * Whether someone is first without doing much: they missed their own minutes goal, and finished at most one workout
+ * or less than half of what the most active person did. Reaching your own goal is never an easy win.
+ */
+export function isEasyWin(people: Effort[], id: string) {
+  const ranked = people.filter(p => p.rank !== null)
+  const me = ranked.find(p => p.id === id)
+  if (!me || me.rank !== 1 || ranked.length < 2 || me.minutes >= me.goal) return false
+  return me.active <= 1 || me.minutes < Math.max(...ranked.map(p => p.minutes)) / 2
+}
+
+/**
+ * The week's badges. Only people who share their details compete for pounds and miles, so a badge reveals nothing.
+ * Everyone's weekly minutes show on the board, so everyone competes for those.
+ */
 export function awards(people: Entry[]) {
   const sharing = people.filter(p => p.shares)
   const best = (key: 'pounds' | 'miles') => Math.max(0, ...sharing.map(p => p[key]))
+  const longest = Math.max(0, ...people.map(p => p.minutes))
   const most = { pounds: best('pounds'), miles: best('miles') }
   return new Map(
     people.map(p => {
       const won: Award[] = []
       if (p.planned > 0 && p.done >= p.planned) won.push('perfect')
+      if (p.minutes > 0 && p.minutes === longest) won.push('minutes')
       for (const key of ['pounds', 'miles'] as const) if (p.shares && p[key] > 0 && p[key] === most[key]) won.push(key)
       return [p.id, won]
     }),
@@ -62,8 +80,19 @@ export function awards(people: Entry[]) {
 
 const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`
 
+type Racer = { id: string; name: string; total: number | null; minutes?: number; awards?: Award[] }
+
 /** One line about the nearest rival, or null when there is nobody to race. */
-export function chase(people: { id: string; name: string; total: number | null }[], viewerId: string, over: boolean) {
+export function chase(people: Racer[], viewerId: string, over: boolean) {
+  const line = rival(people, viewerId, over)
+  const easy = people.find(p => p.awards?.includes('easy'))
+  if (!line || !easy) return line
+  const effort = `${easy.minutes} ${easy.minutes === 1 ? 'minute' : 'minutes'}`
+  if (easy.id === viewerId) return `${line} ${over ? 'It counts' : 'Nice'}, but ${effort} won’t get you very far.`
+  return `${line} ${easy.name} ${over ? 'won' : 'leads'} with just ${effort}, and that won’t get anyone very far.`
+}
+
+function rival(people: Racer[], viewerId: string, over: boolean) {
   const me = people.find(p => p.id === viewerId)
   const others = people.filter(p => p.id !== viewerId && p.total !== null)
   if (!me || others.length === 0) return null

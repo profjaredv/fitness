@@ -64,6 +64,8 @@ const awardMarks = {
   perfect: <path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.900L12 16.900l-5.2 2.8 1-5.900L3.5 9.700l5.9-.8z" />,
   pounds: kindMarks.tonal,
   miles: kindMarks.run,
+  minutes: <><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.500v4l2.500 1.500M9.500 2.500h5" /></>,
+  easy: <path d="M4 15.500h16M6 15.500a6 6 0 0 1 12 0M12 5V3M19 8l1.500-1.500M5 8 3.500 6.500M7 19.500h10" />,
 }
 
 export function AwardIcon({ name, className = 'size-4' }: { name: keyof typeof awardMarks; className?: string }) {

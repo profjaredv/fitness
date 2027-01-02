@@ -61,6 +61,9 @@ export function Race({ viewerId, members, week, over, clock, line }: Props) {
                     <Avatar name={m.name} color={m.color} className="ring-4 ring-track" />
                   </span>
                 </span>
+                {m.total !== null && (
+                  <span className="mt-1 block text-sm text-muted tabular-nums">{m.minutes} of {m.goal} min goal</span>
+                )}
               </button>
             </li>
           ))}

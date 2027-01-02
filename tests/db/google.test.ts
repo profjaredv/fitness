@@ -231,7 +231,7 @@ describe('counting only verified workouts', () => {
     expect(await facts()).toMatchObject({ done: 1, load: 280 })
     await setVerifiedOnly(false, now)
     await verifiedOnly()
-    expect(await facts()).toMatchObject({ done: 0, load: 0, ratedSessions: 0, unexplained: 0 })
+    expect(await facts()).toMatchObject({ done: 0, load: 0, minutes: 0, ratedMinutes: 0, unexplained: 0 })
   })
 
   it('needs someone else to confirm a typed workout, and a change removes that', async () => {
@@ -263,7 +263,7 @@ describe('counting only verified workouts', () => {
     await setConfirmed(otis, first, true, now)
     await closeDueWeeks(at('2026-06-15', '12:00'))
     const [score] = await getDb().select().from(weeklyScores).where(eq(weeklyScores.memberId, nadia))
-    expect(score).toMatchObject({ done: 1, planned: 2, rulesVersion: 2 })
+    expect(score).toMatchObject({ done: 1, planned: 2, rulesVersion: 4 })
     await expect(setConfirmed(otis, second, true, at('2026-06-15', '12:01'))).rejects.toThrow('closed')
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awards, chase, levelFor, longestStreak, type PastWeek, placesGained, pointsEarned, streak, trophies, wins } from '@/lib/awards'
+import { awards, chase, isEasyWin, levelFor, longestStreak, type PastWeek, placesGained, pointsEarned, streak, trophies, wins } from '@/lib/awards'
 
 const week = (weekStart: string, done: number, extra: Partial<PastWeek> = {}): PastWeek =>
   ({ memberId: 'n', weekStart, planned: 5, done, total: done * 10, status: 'locked', ...extra })
@@ -35,12 +35,12 @@ it('compares places with the week before', () => {
 })
 
 it('gives badges, and leaves private numbers out of the race', () => {
-  const entry = { planned: 3, done: 2, pounds: 0, miles: 0, shares: true }
+  const entry = { planned: 3, done: 2, minutes: 0, pounds: 0, miles: 0, shares: true }
   const won = awards([
-    { ...entry, id: 'n', done: 3, pounds: 900 }, { ...entry, id: 'o', miles: 4 },
+    { ...entry, id: 'n', done: 3, pounds: 900 }, { ...entry, id: 'o', miles: 4, minutes: 50 },
     { ...entry, id: 'p', pounds: 5000, miles: 9, shares: false }, { ...entry, id: 'q', planned: 0, done: 0 },
   ])
-  expect(Object.fromEntries(won)).toEqual({ n: ['perfect', 'pounds'], o: ['miles'], p: [], q: [] })
+  expect(Object.fromEntries(won)).toEqual({ n: ['perfect', 'pounds'], o: ['minutes', 'miles'], p: [], q: [] })
 })
 
 it('names the nearest rival', () => {
@@ -73,4 +73,19 @@ it('shows each trophy as won or how close it is', () => {
   const all = trophies({ workouts: 5, miles: 30, pounds: 0, perfect: 0, streak: 1, wins: 0 })
   expect(all.filter(t => t.won).map(t => t.name)).toEqual(['First workout', '26.2 miles run'])
   expect(all.find(t => t.name === '25 workouts')!.progress).toBeCloseTo(0.2)
+})
+
+it('spots an easy win, but never for someone who reached their own goal', () => {
+  const winner = { id: 'n', rank: 1, minutes: 30, goal: 75, active: 1 }
+  const other = { id: 'o', rank: 2, minutes: 200, goal: 240, active: 7 }
+  const easy = (w: Partial<typeof winner>, o: Partial<typeof other> = {}) => isEasyWin([{ ...winner, ...w }, { ...other, ...o }], 'n')
+  expect(easy({})).toBe(true)
+  expect(easy({ minutes: 70, active: 3 })).toBe(true)
+  expect(easy({ minutes: 75 })).toBe(false)
+  expect(easy({ minutes: 70, active: 3 }, { minutes: 100 })).toBe(false)
+  expect(easy({ rank: 2 }, { rank: 1 })).toBe(false)
+  expect(isEasyWin([winner], 'n')).toBe(false)
+  const people = [{ id: 'n', name: 'Nadia', total: 67, minutes: 30, awards: ['easy' as const] }, { id: 'o', name: 'Otis', total: 60 }]
+  expect(chase(people, 'n', true)).toBe('You won by 7 points. It counts, but 30 minutes won’t get you very far.')
+  expect(chase(people, 'o', true)).toBe('You finished 7 points behind Nadia. Nadia won with just 30 minutes, and that won’t get anyone very far.')
 })

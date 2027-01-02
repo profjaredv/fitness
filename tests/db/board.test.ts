@@ -5,6 +5,7 @@ import { closeDb, getDb } from '@/db'
 import { authSession, authUser, members, plannedSessions, sessions, weeklyScores, plans } from '@/db/schema'
 import { pacificInstant } from '@/lib/time'
 import { checkInWeek, sendCheckIn } from '@/server/check-ins'
+import { getGoals, setGoal } from '@/server/goals'
 import { addMember, removeMember, seedAdmin } from '@/server/members'
 import {
   addPlanned, clearLeftovers, confirmWeek, copyWeek, createPlan, endPlan, excusePlanned, explainPlanned, getLeftovers, movePlanned,
@@ -179,7 +180,7 @@ describe('logging', () => {
   it('never matches two workouts to one planned session', async () => {
     await plan(nadia, [1, 2])
     await Promise.all([log(nadia, at(WEEK)), log(nadia, at(WEEK)), log(nadia, at(WEEK))])
-    expect((await week(nadia)).facts).toMatchObject({ planned: 2, done: 2, ratedSessions: 3 })
+    expect((await week(nadia)).facts).toMatchObject({ planned: 2, done: 2, minutes: 120, ratedMinutes: 120 })
   })
 
   it('lets any workout replace a missed one, and gives it back when deleted', async () => {
@@ -251,9 +252,9 @@ describe('closing a week', () => {
     expect(await closeDueWeeks(at(NEXT, '11:59'))).toBe(0)
     const closed = await Promise.all([closeDueWeeks(noon), closeDueWeeks(noon)])
     expect(closed[0]! + closed[1]!).toBe(1)
-    // 37.5 consistency, 22.5 effort, and 12 accountability, because the week was not confirmed.
+    // 18.75 for the plan, 20 for 120 of 150 minutes, 24 for effort, and 12 because the week was not confirmed.
     const [row] = await getDb().select().from(weeklyScores)
-    expect(row).toMatchObject({ total: 72, load: 600, done: 3, planned: 4, status: 'locked' })
+    expect(row).toMatchObject({ total: 75, load: 600, done: 3, planned: 4, status: 'locked' })
     expect((await getBoard(nadia, WEEK, noon)).map(m => [m.name, m.rank])).toEqual([['Nadia', 1], ['Otis', null]])
   })
 
@@ -282,6 +283,67 @@ describe('closing a week', () => {
     const rows = await getDb().select().from(weeklyScores).orderBy(weeklyScores.weekStart)
     expect(rows.map(r => [r.status, r.total === null])).toEqual([['paused', true], ['locked', false], ['locked', false]])
     expect((await week(nadia, '2026-06-29', at('2026-06-29'))).facts.previousLoads).toEqual([400, 200])
+  })
+})
+
+describe('weekly goals', () => {
+  const goal = { level: 'active' as const, minutes: 80, ageRange: 'over65' as const, purpose: 'Climb a hill', sharePurpose: false }
+  const mine = async (start: string, now: Date, viewer = nadia) => (await getBoard(viewer, start, now)).find(m => m.id === nadia)!
+
+  it('applies the first goal to past weeks, and later ones from next Monday', async () => {
+    await plan(nadia, [1])
+    await log(nadia, at(WEEK))
+    const later = at(NEXT, '13:00')
+    await closeDueWeeks(later)
+    expect((await mine(WEEK, later)).score?.goal).toBeCloseTo(25 * 40 / 150)
+    await setGoal(nadia, goal, later)
+    await closeDueWeeks(later)
+    expect((await mine(WEEK, later)).score?.goal).toBe(12.5)
+    await setGoal(nadia, { ...goal, minutes: 60 }, later)
+    await closeDueWeeks(later)
+    expect((await mine(WEEK, later)).score?.goal).toBe(12.5)
+    expect((await mine(NEXT, later)).goal).toBe(80)
+    expect((await mine('2026-06-22', at('2026-06-22'))).goal).toBe(60)
+    expect(await getGoals(nadia, later)).toMatchObject({ current: { minutes: 80 }, next: { minutes: 60 } })
+  })
+
+  it('scores weeks saved with older rules again, but leaves reopened ones', async () => {
+    await plan(nadia, [1])
+    await log(nadia, at(WEEK))
+    const later = at('2026-06-22', '13:00')
+    await closeDueWeeks(later)
+    const fresh = await getDb().select().from(weeklyScores).orderBy(weeklyScores.weekStart)
+    await getDb().update(weeklyScores).set({ rulesVersion: 1, total: 99, goal: null })
+    await reopenWeek(nadia, NEXT, later)
+    await Promise.all([closeDueWeeks(later), closeDueWeeks(later)])
+    const again = await getDb().select().from(weeklyScores).orderBy(weeklyScores.weekStart)
+    expect(again[0]).toEqual(fresh[0])
+    expect(again[1]).toMatchObject({ status: 'reopened', total: 99 })
+  })
+
+  it('never shows an age, and shows a purpose only when it is shared', async () => {
+    await plan(nadia, [1])
+    await setGoal(nadia, goal, at(WEEK))
+    expect((await mine(WEEK, at(WEEK), otis)).purpose).toBeNull()
+    expect((await mine(WEEK, at(WEEK))).purpose).toBe('Climb a hill')
+    await setGoal(nadia, { ...goal, sharePurpose: true }, at(WEEK))
+    expect((await mine(WEEK, at(WEEK), otis)).purpose).toBe('Climb a hill')
+    expect(JSON.stringify(await getBoard(otis, WEEK, at(WEEK)))).not.toContain('over65')
+  })
+
+  it('counts unplanned workouts, and calls out an easy win from Saturday', async () => {
+    await plan(nadia, [1])
+    await plan(otis, [1, 2, 3, 4, 5])
+    await log(nadia, at(WEEK), { minutes: 30 })
+    await log(otis, at('2026-06-10'), { minutes: 90, rating: 1 })
+    await log(otis, at('2026-06-11'), { kind: 'other', minutes: 20, rating: 1 })
+    const friday = await getBoard(nadia, WEEK, at('2026-06-12'))
+    expect(friday.flatMap(m => m.awards)).not.toContain('easy')
+    expect(friday.find(m => m.id === otis)).toMatchObject({ minutes: 110, goal: 150 })
+    // Otis has more minutes, so an easy win needs Nadia in front.
+    await setGoal(otis, { ...goal, minutes: 900 }, at('2026-06-12'))
+    const over = await getBoard(nadia, WEEK, at('2026-06-13'))
+    expect(over.map(m => [m.name, m.rank, m.awards])).toEqual([['Nadia', 1, ['perfect', 'easy']], ['Otis', 2, ['minutes']]])
   })
 })
 

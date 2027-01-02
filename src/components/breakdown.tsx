@@ -1,14 +1,16 @@
 import type { BoardMember } from '@/server/weeks'
 
+import { PART_POINTS } from '@/lib/scoring'
 import { Badge } from './badge'
 import { DayMark, KindIcon } from './icons'
 import { Support } from './support'
 import { stateNames } from './week-strip'
 
 const parts = [
-  { key: 'consistency', label: 'Consistency', max: 50 },
-  { key: 'effort', label: 'Effort', max: 30 },
-  { key: 'accountability', label: 'Accountability', max: 20 },
+  { key: 'consistency', label: 'Kept the plan' },
+  { key: 'goal', label: 'Reached the goal' },
+  { key: 'effort', label: 'Effort' },
+  { key: 'accountability', label: 'Accountability' },
 ] as const
 
 export function Breakdown({ member, viewerId }: { member: BoardMember; viewerId: string }) {
@@ -38,10 +40,13 @@ export function Breakdown({ member, viewerId }: { member: BoardMember; viewerId:
       )}
       {score && (
         <dl className="mt-4 space-y-3">
-          {parts.map(({ key, label, max }) => (
+          {parts.map(({ key, label }) => [key, label, PART_POINTS[key]] as const).map(([key, label, max]) => (
             <div key={key}>
               <div className="flex items-baseline justify-between gap-3">
-                <dt className="font-semibold">{label}</dt>
+                <dt className="font-semibold">
+                  {label}
+                  {key === 'goal' && <span className="block text-sm font-normal text-muted">{member.minutes} of {member.goal} minutes</span>}
+                </dt>
                 <dd className="tabular-nums">
                   <b>{Number(score[key].toFixed(1))}</b> <span className="text-muted">of {max}</span>
                 </dd>

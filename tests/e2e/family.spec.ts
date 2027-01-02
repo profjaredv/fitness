@@ -44,7 +44,7 @@ test.afterAll(async () => {
 })
 
 test('every screen sends a signed-out visitor to sign in', async ({ page, request }) => {
-  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal', '/me/google', '/me/activities', '/messages', '/messages/family']) {
+  for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/family', '/check-in', '/workouts/x', '/me/tonal', '/me/google', '/me/activities', '/me/goal', '/messages', '/messages/family']) {
     await page.goto(path)
     await expect(page, path).toHaveURL(/\/sign-in$/)
   }
@@ -535,6 +535,27 @@ test('a Bend plan is ready to go in two taps', async () => {
   await expect(nadia.getByRole('button', { name: 'End Bend' })).toHaveCount(0)
 })
 
+test('a weekly goal starts from a suggestion and shows on the board', async () => {
+  await nadia.goto('/today')
+  await nadia.getByRole('link', { name: /Set your weekly goal/ }).tap()
+  await nadia.getByText('Training for something').tap()
+  await expect(nadia.getByLabel('Minutes a week')).toHaveValue('240')
+  await nadia.getByLabel('Age, optional').selectOption('65 or older')
+  await expect(nadia.getByLabel('Minutes a week')).toHaveValue('200')
+  await nadia.getByLabel('Your goal, optional').fill('Run a half marathon in May')
+  await nadia.getByLabel('Show this to my family').check()
+  await nadia.getByLabel('Minutes a week').fill('180')
+  await nadia.getByRole('button', { name: 'Save goal' }).tap()
+  await expect(nadia.getByText('A new minutes goal starts next Monday.')).toBeVisible()
+  await admin.goto('/board')
+  await expect(admin.getByText(/of 180 min goal/)).toBeVisible()
+  await admin.getByRole('button', { name: /^Nadia/ }).tap()
+  await expect(admin.getByText('Run a half marathon in May')).toBeVisible()
+  await expect(admin.getByText('Reached the goal')).toBeVisible()
+  await expect(admin.getByText('65 or older')).toHaveCount(0)
+  await admin.screenshot({ path: 'test-results/shots/goal-panel-390.png' })
+})
+
 test('the dots show three weeks for everyone', async () => {
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   await db.connect()
@@ -613,7 +634,7 @@ test('every screen fits at every width, in light and dark', async () => {
   await Promise.all([320, 390, 768, 1200, 1440].map(async width => {
     const page = await nadiaContext.newPage()
     await page.setViewportSize({ width, height: 844 })
-    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/me/google', '/me/activities', '/check-in', '/messages', '/messages/family']) {
+    for (const path of ['/today', '/board', '/log', '/plan', '/plan/new', '/me', '/me/tonal', '/me/google', '/me/activities', '/me/goal', '/check-in', '/messages', '/messages/family']) {
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
         await page.goto(path)

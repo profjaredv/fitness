@@ -32,11 +32,11 @@ it('uses active minutes and miles, and keeps short workouts and walks', () => {
 })
 
 it('counts only verified or confirmed workouts from the chosen Monday on', () => {
-  expect(rulesFor('2026-06-08', null)).toBe(1)
-  expect(rulesFor('2026-06-01', '2026-06-08')).toBe(1)
-  expect(rulesFor('2026-06-08', '2026-06-08')).toBe(2)
+  expect(rulesFor('2026-06-08', null)).toBe(3)
+  expect(rulesFor('2026-06-01', '2026-06-08')).toBe(3)
+  expect(rulesFor('2026-06-08', '2026-06-08')).toBe(4)
   const typed = { verified: false, confirmedBy: null }
-  expect([earnsPoints(typed, 1), earnsPoints(typed, 2)]).toEqual([true, false])
-  expect(earnsPoints({ ...typed, confirmedBy: 'someone' }, 2)).toBe(true)
-  expect(earnsPoints({ ...typed, verified: true }, 2)).toBe(true)
+  expect([earnsPoints(typed, 3), earnsPoints(typed, 4)]).toEqual([true, false])
+  expect(earnsPoints({ ...typed, confirmedBy: 'someone' }, 4)).toBe(true)
+  expect(earnsPoints({ ...typed, verified: true }, 4)).toBe(true)
 })

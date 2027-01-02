@@ -18,6 +18,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { authSession, authUser } from './auth-schema.ts'
+import type { AgeRange, GoalLevel } from '../lib/goals.ts'
 import type { ProgramWorkout } from '../lib/program.ts'
 
 export * from './auth-schema.ts'
@@ -82,6 +83,11 @@ export const members = pgTable('members', {
   color: text('color').notNull(),
   isAdmin: boolean('is_admin').notNull().default(false),
   showDetails: boolean('show_details').notNull().default(false),
+  // Shown only to this person. It changes the suggested goal and nothing else.
+  ageRange: text('age_range').$type<AgeRange>(),
+  /** What they are training for, in their own words. */
+  purpose: text('purpose'),
+  sharePurpose: boolean('share_purpose').notNull().default(false),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 })
@@ -278,6 +284,18 @@ export const checkIns = pgTable(
   t => [uniqueIndex('check_ins_member_week_idx').on(t.memberId, t.weekStart)],
 )
 
+/** A person's weekly minutes, from a Monday on. One row per change, so that past weeks keep the goal they had. */
+export const activityGoals = pgTable(
+  'activity_goals',
+  {
+    memberId: memberId(),
+    fromWeek: date('from_week').notNull(),
+    level: text('level').$type<GoalLevel>().notNull(),
+    minutes: integer('minutes').notNull(),
+  },
+  t => [primaryKey({ columns: [t.memberId, t.fromWeek] })],
+)
+
 export const weeklyScores = pgTable(
   'weekly_scores',
   {
@@ -286,6 +304,7 @@ export const weeklyScores = pgTable(
     weekStart: date('week_start').notNull(),
     // Null when the week is paused. The parts are unrounded, and only the total is rounded.
     consistency: doublePrecision('consistency'),
+    goal: doublePrecision('goal'),
     effort: doublePrecision('effort'),
     accountability: doublePrecision('accountability'),
     total: integer('total'),

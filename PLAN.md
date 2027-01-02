@@ -207,9 +207,11 @@ This is an official Google API. It verifies workouts from iPhones (through Apple
 - **Extra sessions:** An unplanned session can replace one missed session in the same week.
 - **Duplicates:** If two sessions from different sources overlap by more than half of the shorter one, count only one. A Tonal workout logged by hand on the same day as a synced one also counts once, even if the times do not overlap. Prefer Tonal, then Google Health, then imported, then manual. Keep the rating, and let the person undo it.
 
-## 9. Weekly scoring (rules versions 1 and 2)
+## 9. Weekly scoring (rules versions 3 and 4)
 
-Both versions give the same points. In version 2, only verified workouts earn consistency and effort points. The admin starts version 2 on the Family screen, and it applies from the next Monday.
+Each person is measured against their own plan, goal, and usual effort. Versions 1 and 2 had no activity goal and gave 50 points for the plan. On January 2, 2027, the family chose to score their earlier weeks again with these rules.
+
+Both versions give the same points. In version 4, only verified workouts earn plan, goal, and effort points. The admin starts version 4 on the Family screen, and it applies from the next Monday.
 
 - **Verified:** Tonal recorded it, or Google Health says that a device measured it.
 - **Self-reported:** Anything typed in, and anything Tonal imported from another app. It shows on the Board, fills its planned session, and needs no explanation, but it earns no points until another family member confirms it.
@@ -218,11 +220,22 @@ Both versions give the same points. In version 2, only verified workouts earn co
 
 The total is 100 points. Round only the final total.
 
-### Consistency: 50 points
+### Kept the plan: 25 points
 
-`50 x min(1, sessions done / sessions planned)`
+`25 x min(1, sessions done / sessions planned)`
 
 Excused sessions come out of the planned count.
+
+### Reached the goal: 25 points
+
+`25 x min(1, active minutes / weekly goal)`
+
+- Each person sets a weekly goal of 60 to 900 minutes. The default is 150.
+- The board suggests 75, 150, or 240 minutes by activity level, or 60, 120, or 200 for someone under 18 or 65 and older. Age only changes the suggestion, and only that person sees it.
+- Unplanned workouts count. An everyday walk counts only when it was planned.
+- The first goal applies to every week so far. Later changes start the next Monday.
+- Excused sessions and a recovery week lower the goal in the same way as the effort baseline below.
+- Everyone sees each person's minutes and goal, so an easy goal is visible.
 
 ### Effort: 30 points
 
@@ -233,7 +246,7 @@ Each session's load is `minutes x effort rating`. A session with no rating has a
 - The baseline is the person's average weekly load over their last 4 scored weeks.
 - With some sessions excused, multiply the baseline by `remaining planned sessions / original planned sessions`.
 - In a recovery week, multiply the baseline by 0.6. A person can mark one recovery week in any 4 weeks, before the week starts.
-- With fewer than 2 scored weeks, use `30 x min(1, rated sessions / planned sessions)`.
+- With fewer than 2 scored weeks, use `30 x min(1, rated active minutes / weekly goal)`.
 - Going over the baseline earns no extra points, so nobody gains by overtraining.
 
 ### Accountability: 20 points
@@ -247,11 +260,12 @@ Each session's load is `minutes x effort rating`. A session with no rating has a
 - Illness and injury are always excused, and nobody has to give details.
 - Travel and other conflicts use a pass. Each person gets 2 passes per calendar month.
 - If every session is excused, the week is paused. It has no score, does not break a streak, and stays out of the baseline.
-- If no sessions were planned, the consistency and effort scores are 0.
+- If no sessions were planned, the plan score is 0. Unplanned workouts still earn goal and effort points.
 - A person can remove one upcoming session, or end a plan to remove all of its upcoming ones, today's included. They leave the planned count. Finished and missed ones stay.
 - Tied totals share the same rank.
 - A streak counts consecutive weeks with at least 80% of planned sessions done.
 - Streaks, wins, and badges never change a score. A win needs at least two scored people that week.
+- An easy win: the leader missed their own minutes goal, and finished one workout at most or less than half the minutes of the most active person. The board says so from Saturday on. It still counts as a win.
 - Badges for the most pounds and miles compare only people who share their workout details.
 - Scores lock on Monday at noon. Only the admin can reopen a week, and the board shows that it was reopened.
 
@@ -259,11 +273,12 @@ Each session's load is `minutes x effort rating`. A session with no rating has a
 
 | Case | Expected total |
 |---|---|
-| 5 planned, 4 done, 1 explained, load 1,000, baseline 1,200, week confirmed, check-in sent | 85 |
-| 3 planned, 3 done, load 900, baseline 600, week confirmed, check-in sent | 100 |
-| 4 planned, 1 excused for illness, 2 done, 1 explained, load 540, baseline 800, week not confirmed, check-in sent | 72 |
-| New member, 4 planned, 3 done, 2 rated, 1 explained, week confirmed, check-in sent | 73 |
-| Recovery week, 3 planned, 3 done, load 500, baseline 800, week confirmed, check-in sent | 100 |
+| 5 planned, 4 done, 1 explained, load 1,000, baseline 1,200, goal reached, week confirmed, check-in sent | 90 |
+| 3 planned, 3 done, load 900, baseline 600, goal reached, week confirmed, check-in sent | 100 |
+| 4 planned, 1 excused for illness, 2 done, 1 explained, load 540, baseline 800, 90 of 160 minutes (120 after the excuse), week not confirmed, check-in sent | 74 |
+| New member, 1 planned, 1 done, 30 rated minutes of 75, week confirmed, check-in sent | 67 |
+| New member, 10 planned, 7 done, 200 rated minutes of 240, misses explained, week confirmed, check-in sent | 83 |
+| Recovery week, 3 planned, 3 done, load 500, baseline 800, 90 of 150 minutes (90 after recovery), week confirmed, check-in sent | 100 |
 | Every session excused | Paused, no score |
 
 ## 10. Screens

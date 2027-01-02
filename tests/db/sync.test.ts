@@ -119,7 +119,7 @@ describe('syncing', () => {
       program: { id: 'prog-1', name: 'Strong Start', coach: 'Coach Rowan', week: 2, day: 1, weeks: 4, perWeek: 3 },
     })
     expect(JSON.stringify(saved)).not.toContain('private-device')
-    expect((await getOwnWeek(nadia, WEEK, now)).facts).toMatchObject({ planned: 2, done: 2, ratedSessions: 0 })
+    expect((await getOwnWeek(nadia, WEEK, now)).facts).toMatchObject({ planned: 2, done: 2, ratedMinutes: 0 })
     // The second sync asked for no details again.
     expect(calls.filter(c => c.includes('workout-summaries'))).toHaveLength(2)
   })

@@ -1,20 +1,23 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, min, sql } from 'drizzle-orm'
 import { getDb, type Tx } from '../db/index.ts'
-import { boardSettings, checkIns, members, plannedSessions, plans, sessions, weekCommitments, weeklyScores } from '../db/schema.ts'
+import { activityGoals, boardSettings, checkIns, members, plannedSessions, plans, sessions, weekCommitments, weeklyScores } from '../db/schema.ts'
 import {
   earnsPoints,
   isPaused,
+  OLDEST_RULES,
   isVerified,
   rankByTotal,
   rulesFor,
   scoreWeek,
   sessionLoad,
   type Status,
+  weekGoal,
   weekStatus,
   type WeekFacts,
   type WeekScore,
 } from '../lib/scoring.ts'
-import { type Award, awards, levelFor, longestStreak, placesGained, pointsEarned, streak, wins } from '../lib/awards.ts'
+import { GOAL } from '../lib/goals.ts'
+import { type Award, awards, isEasyWin, levelFor, longestStreak, placesGained, pointsEarned, streak, wins } from '../lib/awards.ts'
 import { workoutStats } from '../lib/stats.ts'
 import {
   addDays,
@@ -81,6 +84,13 @@ async function loadWeek(tx: Tx | ReturnType<typeof getDb>, memberId: string, wee
     .orderBy(desc(weeklyScores.weekStart))
     .limit(4)
 
+  const [goal] = await tx
+    .select({ minutes: activityGoals.minutes })
+    .from(activityGoals)
+    .where(and(eq(activityGoals.memberId, memberId), lte(activityGoals.fromWeek, weekStart)))
+    .orderBy(desc(activityGoals.fromWeek))
+    .limit(1)
+
   const [settings] = await tx.select({ from: boardSettings.verifiedFrom }).from(boardSettings).where(eq(boardSettings.id, 1))
   const rules = rulesFor(weekStart, settings?.from ?? null)
 
@@ -93,12 +103,17 @@ async function loadWeek(tx: Tx | ReturnType<typeof getDb>, memberId: string, wee
   )
   const counted = planned.filter(p => p.status !== 'excused')
   const past = (p: Planned) => p.date < today
+  // An everyday walk is active time only when it was planned, like on the dots.
+  const active = earning.filter(w => !w.details?.walk || planned.some(p => p.sessionId === w.id))
+  const minutesOf = (list: Workout[]) => list.reduce((sum, w) => sum + w.minutes, 0)
   const facts: WeekFacts = {
     planned: counted.length,
     excused: planned.length - counted.length,
     done: counted.filter(p => p.status === 'done' && !reported.has(p.id)).length,
     load: earning.reduce((sum, w) => sum + sessionLoad(w), 0),
-    ratedSessions: earning.filter(w => w.rating !== null).length,
+    minutes: minutesOf(active),
+    ratedMinutes: minutesOf(active.filter(w => w.rating !== null)),
+    goal: goal?.minutes ?? GOAL.default,
     previousLoads: previous.map(p => p.load),
     isRecovery: commitment?.isRecovery ?? false,
     confirmed: Boolean(commitment?.lockedAt),
@@ -116,7 +131,7 @@ async function loadWeek(tx: Tx | ReturnType<typeof getDb>, memberId: string, wee
     planNames.set(r.row.planId, { name: r.planName, week, weeks: r.planWeeks })
   }
 
-  return { planned, workouts, facts, missed, rules, reported, plans: [...planNames.values()] }
+  return { planned, workouts, active: active.length, facts, missed, rules, reported, plans: [...planNames.values()] }
 }
 
 function dayState(day: Planned[], today: DateString, reported: Set<string>): DayState {
@@ -164,6 +179,11 @@ export type BoardMember = {
   pounds: number | null
   /** Miles run this week. Null when private, like the pounds. */
   miles: number | null
+  /** Active minutes that count, and the goal for this week. Everyone sees these. */
+  minutes: number
+  goal: number
+  /** What they are training for, or null when they have not shared it. */
+  purpose: string | null
   /** Weeks in a row with at least 80% done, finished weeks won, and this week's badges. */
   streak: number
   wins: number
@@ -208,6 +228,7 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
             ? null
             : {
                 consistency: saved.consistency!,
+                goal: saved.goal ?? 0,
                 effort: saved.effort!,
                 accountability: saved.accountability!,
                 total: saved.total,
@@ -220,7 +241,7 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
       const miles = week.workouts.reduce((sum, w) => sum + (w.kind === 'run' ? (w.distance ?? 0) : 0), 0)
       // For the badges only. It is taken out again before anything is returned.
       const race = {
-        planned: week.facts.planned, done: week.facts.done, pounds, miles, shares: m.showDetails,
+        planned: week.facts.planned, done: week.facts.done, pounds, miles, active: week.active, shares: m.showDetails,
         over: today >= addDays(weekStart, 7), paused: isPaused(week.facts),
       }
 
@@ -233,6 +254,9 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
         plans: week.plans,
         done: week.facts.done,
         planned: week.facts.planned,
+        minutes: week.facts.minutes,
+        goal: weekGoal(week.facts),
+        purpose: m.id === viewerId || m.sharePurpose ? m.purpose : null,
         days: weekDates(weekStart).map(d => dayState(week.planned.filter(p => p.date === d), today, week.reported)),
         score,
         reopened: Boolean(saved?.reopenedAt),
@@ -276,14 +300,18 @@ export async function getBoard(viewerId: string, weekStart: DateString, now: Dat
   const past = await db.select().from(weeklyScores).where(lt(weeklyScores.weekStart, weekStart))
   const active = past.filter(w => built.some(b => b.member.id === w.memberId))
   const before = active.filter(w => w.weekStart === addDays(weekStart, -7))
-  const badges = awards(built.map(b => ({ ...b.race, id: b.member.id })))
+  const badges = awards(built.map(b => ({ ...b.race, minutes: b.member.minutes, id: b.member.id })))
   const won = wins(active)
-  return rankByTotal(built.map(b => ({ ...b.member, race: b.race }))).map(({ race, ...m }) => ({
+  const ranked = rankByTotal(built.map(b => ({ ...b.member, race: b.race })))
+  // Early in a week everyone has done little, so an easy lead shows only from Saturday.
+  const late = today >= addDays(weekStart, 5)
+  const easy = (id: string) => late && isEasyWin(ranked.map(p => ({ ...p, active: p.race.active })), id)
+  return ranked.map(({ race, ...m }) => ({
     ...m,
     level: levelFor(pointsEarned(active.filter(w => w.memberId === m.id))).level,
     streak: streak(active.filter(w => w.memberId === m.id), race),
     wins: won.get(m.id) ?? 0,
-    awards: badges.get(m.id) ?? [],
+    awards: [...(badges.get(m.id) ?? []), ...(easy(m.id) ? (['easy'] as const) : [])],
     gained: placesGained(before, m.id, m.rank),
   }))
 }
@@ -459,6 +487,7 @@ const toRow = (week: Awaited<ReturnType<typeof loadWeek>>) => {
   const score = scoreWeek(week.facts)
   return {
     consistency: score?.consistency ?? null,
+    goal: score?.goal ?? null,
     effort: score?.effort ?? null,
     accountability: score?.accountability ?? null,
     total: score?.total ?? null,
@@ -505,7 +534,25 @@ export async function closeDueWeeks(now: Date) {
       })
     }
   }
+  await rescoreOldWeeks(now)
   return closed
+}
+
+/** Scores finished weeks again when they were saved with older rules. Oldest first, like above. */
+async function rescoreOldWeeks(now: Date) {
+  const isOld = and(lt(weeklyScores.rulesVersion, OLDEST_RULES), inArray(weeklyScores.status, ['locked', 'paused']))
+  const old = await getDb()
+    .select({ id: weeklyScores.id, memberId: weeklyScores.memberId, weekStart: weeklyScores.weekStart })
+    .from(weeklyScores)
+    .innerJoin(members, and(eq(weeklyScores.memberId, members.id), eq(members.active, true)))
+    .where(isOld)
+    .orderBy(asc(weeklyScores.weekStart))
+  for (const { id, memberId, weekStart } of old) {
+    await asMember(memberId, async tx => {
+      const row = toRow(await loadWeek(tx, memberId, weekStart, now))
+      await tx.update(weeklyScores).set(row).where(and(eq(weeklyScores.id, id), isOld))
+    })
+  }
 }
 
 /** Admin only. The caller checks that. */

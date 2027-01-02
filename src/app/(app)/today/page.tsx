@@ -13,6 +13,7 @@ import { getUnread } from '@/server/messages'
 import { FAMILY } from '@/lib/nudges'
 import { chase } from '@/lib/awards'
 import { HABIT_POINTS, isVerified, nextSessionPoints } from '@/lib/scoring'
+import { getGoals } from '@/server/goals'
 import { checkInWeek, getCheckIn } from '@/server/check-ins'
 import { syncGoogleIfStale } from '@/server/google'
 import { getPushKey } from '@/server/push'
@@ -32,7 +33,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const loggedId = (await searchParams).logged
 
   after(() => syncGoogleIfStale(member.id, new Date()))
-  const [week, next, activity, unrated, sent, logged, program, unread, board, pushKey] = await Promise.all([
+  const [week, next, activity, unrated, sent, logged, program, unread, board, pushKey, goals] = await Promise.all([
     getOwnWeek(member.id, thisWeek, now),
     getOwnWeek(member.id, addDays(thisWeek, 7), now),
     getActivity(member.id, now),
@@ -43,14 +44,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     getUnread(member.id),
     getBoard(member.id, thisWeek, now),
     getPushKey(),
+    getGoals(member.id, now),
   ])
   const mine = board.find(m => m.id === member.id)
   const race = mine?.rank ? chase(board, member.id, false) : null
   const upcoming = [...week.planned, ...next.planned].find(p => p.status === 'planned' && p.date >= today)
 
-  const worth = nextSessionPoints(week.facts)
+  const worth = nextSessionPoints(week.facts, upcoming?.targetMinutes ?? null)
 
   const todo: { href: string; text: string; reward?: string }[] = []
+  if (!goals.current) todo.push({ href: '/me/goal', text: 'Set your weekly goal. Until then, it is 150 minutes' })
   if (program) todo.push({ href: '/plan/new?from=tonal', text: `Choose your days for ${program.name}` })
   if (checkIn && !sent?.submittedAt) {
     todo.push({ href: '/check-in', text: 'Send your weekly check-in by Monday at noon', reward: `+${HABIT_POINTS.checkIn}` })
@@ -127,6 +130,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <p className="font-display text-3xl leading-none">
               {week.facts.planned === 0 ? 'Nothing planned' : `${week.facts.done} of ${week.facts.planned} done`}
             </p>
+            {mine && mine.status !== 'Paused' && <p className="font-semibold tabular-nums">{mine.minutes} of {mine.goal} minutes</p>}
             {week.status && <p><StatusLabel status={week.status} /></p>}
             {mine && mine.streak >= 2 && <p className="flex items-center gap-1 font-semibold"><AwardIcon name="streak" />{mine.streak}-week streak</p>}
           </div>
