@@ -5,6 +5,7 @@ import type { BoardMember } from '@/server/weeks'
 import { Avatar } from './avatar'
 import { AwardIcon } from './icons'
 import { PersonPanel } from './person-panel'
+import { ScoreHelp } from './score-help'
 import { Podium } from './podium'
 
 type Props = {
@@ -29,8 +30,11 @@ export function Race({ viewerId, members, week, over, clock, line }: Props) {
   return (
     <>
       <section aria-label="Race" className="track overflow-hidden rounded-[var(--round)]">
-        <div className="flex items-baseline justify-between gap-3 px-4 pt-3 pb-2">
-          <h2 className="font-display text-3xl leading-none uppercase">{over ? 'Final result' : 'Race to 100'}</h2>
+        <div className="flex items-center justify-between gap-3 px-4 pt-1 pb-0.5">
+          <div className="flex items-center gap-1">
+            <h2 className="font-display text-3xl leading-none uppercase">{over ? 'Final result' : 'Race to 100'}</h2>
+            <ScoreHelp />
+          </div>
           <p className="font-display text-xl text-[#ff8a5c]">{clock}</p>
         </div>
         {top && <Podium members={members} onSelect={setSelected} />}

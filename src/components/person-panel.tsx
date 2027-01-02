@@ -31,7 +31,8 @@ export function PersonPanel({ member: m, viewerId, week, onClose }: {
     <dialog
       ref={dialog}
       aria-label={m.name}
-      onClose={onClose}
+      // React also reports the closing of the score help, which opens on top of this panel.
+      onClose={event => event.target === event.currentTarget && onClose()}
       // A tap beside the panel lands on the dialog itself.
       onClick={event => event.target === event.currentTarget && dialog.current?.close()}
       style={{ '--person': `var(--${m.color})`, '--person-solid': `var(--${m.color}-solid)` } as React.CSSProperties}

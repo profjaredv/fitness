@@ -3,6 +3,7 @@ import type { BoardMember } from '@/server/weeks'
 import { PART_POINTS } from '@/lib/scoring'
 import { Badge } from './badge'
 import { DayMark, KindIcon } from './icons'
+import { ScoreHelp } from './score-help'
 import { Support } from './support'
 import { stateNames } from './week-strip'
 
@@ -39,12 +40,19 @@ export function Breakdown({ member, viewerId }: { member: BoardMember; viewerId:
         </section>
       )}
       {score && (
-        <dl className="mt-4 space-y-3">
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <h3 className="font-display text-2xl">The score</h3>
+          <ScoreHelp className="-my-2 -mr-2" />
+        </div>
+      )}
+      {score && (
+        <dl className="mt-1 space-y-3">
           {parts.map(({ key, label }) => [key, label, PART_POINTS[key]] as const).map(([key, label, max]) => (
             <div key={key}>
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="font-semibold">
                   {label}
+                  {key === 'consistency' && <span className="block text-sm font-normal text-muted">{member.done} of {member.planned} sessions</span>}
                   {key === 'goal' && <span className="block text-sm font-normal text-muted">{member.minutes} of {member.goal} minutes</span>}
                 </dt>
                 <dd className="tabular-nums">

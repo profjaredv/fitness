@@ -45,10 +45,15 @@ export function Page({
 
 export const panel = 'rounded-[var(--round)] bg-surface'
 
-export function Card({ title, children }: { title?: string; children: React.ReactNode }) {
+export function Card({ title, aside, children }: { title?: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className={`${panel} p-4`}>
-      {title && <h2 className="mb-3 font-display text-3xl leading-tight">{title}</h2>}
+      {title && (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="min-w-0 font-display text-3xl leading-tight">{title}</h2>
+          {aside}
+        </div>
+      )}
       {children}
     </section>
   )

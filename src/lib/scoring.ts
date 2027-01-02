@@ -93,6 +93,13 @@ function effortShare(f: WeekFacts) {
   return f.load / (average * weekSize(f))
 }
 
+const exampleFacts: WeekFacts = {
+  planned: 4, excused: 0, done: 3, load: 0, minutes: 120, ratedMinutes: 120, goal: 150, previousLoads: [],
+  isRecovery: false, confirmed: true, unexplained: 0, checkInSent: true,
+}
+/** A made-up week that the help screen shows, scored by the real rules. */
+export const EXAMPLE = { facts: exampleFacts, score: scoreWeek(exampleFacts)! }
+
 /** Highest total first. Tied totals share a rank, and people without a score come last without one. */
 export function rankByTotal<T extends { total: number | null }>(people: T[]): (T & { rank: number | null })[] {
   return [...people]

@@ -3,10 +3,11 @@ import Link from 'next/link'
 import { signOutAction, signOutEverywhereAction, updateProfileAction } from '../actions'
 import { ActionForm } from '@/components/action-form'
 import { PushSettings } from '@/components/push-settings'
+import { SyncAll } from '@/components/sync-all'
 import { TrophyShelf } from '@/components/trophy-shelf'
 import { Card, Field, input, Page, panel, secondary } from '@/components/ui'
 import { levelFor, trophies } from '@/lib/awards'
-import { weekLabel } from '@/lib/time'
+import { longDate, pacificDate, pacificTime, weekLabel } from '@/lib/time'
 import { WorkoutList } from '@/components/workout-list'
 import { getGoals } from '@/server/goals'
 import { getGoogleConnection } from '@/server/google'
@@ -17,6 +18,13 @@ import { closeDueWeeks, getCareer, getHistory } from '@/server/weeks'
 import { getRecentWorkouts } from '@/server/workouts'
 
 export const metadata: Metadata = { title: 'Me' }
+
+type App = { connection: { status: string; lastSyncedAt: Date | null } | null; about: string }
+function synced({ connection, about }: App) {
+  if (!connection) return about
+  if (!connection.lastSyncedAt) return 'Not synced yet'
+  return `Last synced ${longDate(pacificDate(connection.lastSyncedAt))} at ${pacificTime(connection.lastSyncedAt)}`
+}
 
 export default async function MePage() {
   const member = await requireMember()
@@ -31,6 +39,10 @@ export default async function MePage() {
     getGoals(member.id, new Date()),
   ])
   const { level, into, size } = levelFor(career.points)
+  const apps = [
+    { name: 'Google Health', href: '/me/google', connection: google, about: 'Runs, stretches, and other workouts from your watch or phone' },
+    { name: 'Tonal', href: '/me/tonal', connection: tonal, about: 'Tonal workouts and programs' },
+  ]
   const facts = [
     [career.workouts, career.workouts === 1 ? 'workout' : 'workouts'], [career.streak, 'best streak'], [career.wins, career.wins === 1 ? 'win' : 'wins'],
   ] as const
@@ -56,6 +68,23 @@ export default async function MePage() {
           ))}
         </dl>
       </section>
+
+      <Card title="Your apps">
+        {(google?.status === 'connected' || tonal?.status === 'connected') && <SyncAll />}
+        <ul className="mt-2 divide-y divide-line">
+          {apps.map(a => (
+            <li key={a.name}>
+              <Link href={a.href} className="flex min-h-14 items-center justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <b className="block">{a.connection ? a.name : `Connect ${a.name}`}</b>
+                  <span className="text-muted">{a.connection?.status === 'reconnect_needed' ? 'Needs to be connected again' : synced(a)}</span>
+                </span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
 
       <Card title="Weekly goal">
         <Link href="/me/goal" className="flex min-h-12 items-center justify-between gap-3 font-semibold">
@@ -105,21 +134,6 @@ export default async function MePage() {
       </Card>
 
       {pushKey && <PushSettings publicKey={pushKey} />}
-
-      <Card title="Google Health">
-        <p className="text-muted">Verifies runs and other workouts from Garmin, Apple Watch, and other devices.</p>
-        <Link href="/me/google" className="flex min-h-12 items-center justify-between gap-3 font-semibold">
-          {google === null ? 'Connect Google Health' : google.status === 'connected' ? 'Connected' : 'Reconnect Google Health'}
-          <span aria-hidden="true">→</span>
-        </Link>
-      </Card>
-
-      <Card title="Tonal">
-        <Link href="/me/tonal" className="flex min-h-12 items-center justify-between gap-3 font-semibold">
-          {tonal === null ? 'Connect Tonal' : tonal.status === 'connected' ? 'Connected' : 'Reconnect Tonal'}
-          <span aria-hidden="true">→</span>
-        </Link>
-      </Card>
 
       <Card title="Name and privacy">
         <ActionForm action={updateProfileAction} done="Saved." className="space-y-4">

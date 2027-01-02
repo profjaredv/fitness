@@ -436,8 +436,8 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
   await db.connect()
   const { rows } = await db.query("select id from members where display_name = 'Nadia'")
   await db.query(
-    `insert into tonal_connections (member_id, tonal_user_id, encrypted_refresh_token, key_version, last_synced_at)
-     values ($1, 'tonal-1', 'not-a-token', 1, now())`,
+    `insert into tonal_connections (member_id, tonal_user_id, encrypted_refresh_token, key_version, last_synced_at, last_attempt_at)
+     values ($1, 'tonal-1', 'not-a-token', 1, now(), now())`,
     [rows[0].id],
   )
   const details = {
@@ -505,6 +505,11 @@ test('a synced workout can be rated, and its program becomes a plan', async () =
   await expect(admin.getByRole('region', { name: 'Pounds lifted' })).not.toContainText('Nadia')
   await nadia.goto('/me/google')
   await expect(nadia.getByText('The newest is Treadmill')).toBeVisible()
+  // Both apps synced a moment ago, so each one answers without contacting anybody.
+  await nadia.goto('/me')
+  await nadia.getByRole('button', { name: 'Sync all' }).tap()
+  await expect(nadia.getByText('Google Health: You can sync once every 5 minutes.')).toBeVisible()
+  await expect(nadia.getByText('Tonal: You can sync once every 15 minutes.')).toBeVisible()
   await nadia.goto('/me/tonal')
   await expect(nadia.getByRole('button', { name: 'Sync now' })).toBeVisible()
   await expect(nadia.getByText('Last synced')).toBeVisible()
@@ -556,6 +561,28 @@ test('a weekly goal starts from a suggestion and shows on the board', async () =
   await admin.screenshot({ path: 'test-results/shots/goal-panel-390.png' })
 })
 
+test('a question mark explains the score, on its own and over a person', async () => {
+  const help = nadia.getByRole('dialog', { name: 'How scores work' })
+  await nadia.goto('/today')
+  await nadia.getByRole('button', { name: 'How scores work' }).tap()
+  await expect(help.getByText('Reached the goal').first()).toBeVisible()
+  await nadia.waitForTimeout(400)
+  await nadia.screenshot({ path: 'test-results/shots/help-390.png' })
+  expect(await help.evaluate(d => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+  await help.getByRole('button', { name: 'Close' }).tap()
+  await expect(help).toBeHidden()
+  await nadia.goto('/board')
+  await nadia.getByRole('button', { name: /^Nadia/ }).tap()
+  const panel = nadia.getByRole('dialog', { name: 'Nadia' })
+  await panel.getByRole('button', { name: 'How scores work' }).tap()
+  await expect(help).toBeVisible()
+  await help.getByRole('button', { name: 'Close' }).tap()
+  await expect(help).toBeHidden()
+  // Long enough for the panel to close too, if the two are ever linked again.
+  await nadia.waitForTimeout(500)
+  await expect(panel).toBeVisible()
+})
+
 test('the dots show three weeks for everyone', async () => {
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   await db.connect()
@@ -580,7 +607,7 @@ test('the dots show three weeks for everyone', async () => {
     from members, generate_series(0, 6, 2) d where display_name = 'Omar'`)
   await db.end()
   await nadia.goto('/board')
-  await expect(nadia.getByRole('region', { name: 'Race' }).getByRole('button')).toHaveCount(3)
+  await expect(nadia.getByRole('region', { name: 'Race' }).getByRole('button', { name: /Open details$/ })).toHaveCount(3)
   await expect(nadia.getByText(/^You (lead|are)/)).toBeVisible()
   const track = nadia.getByRole('region', { name: 'Consistency' }).locator('details', { hasText: 'Nadia' })
   await track.getByText('Nadia').tap()

@@ -7,6 +7,7 @@ import { Card, Page, panel, primary } from '@/components/ui'
 import { Gauge } from '@/components/gauge'
 import { AwardIcon, StatusLabel, Verified } from '@/components/icons'
 import { PushSettings } from '@/components/push-settings'
+import { ScoreHelp } from '@/components/score-help'
 import { WeekStrip } from '@/components/week-strip'
 import { addDays, confirmDeadline, dayName, longDate, pacificDate, weekDates, weekday, weekStartOf } from '@/lib/time'
 import { getUnread } from '@/server/messages'
@@ -119,7 +120,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         )}
       </section>
 
-      <Card title="Your week">
+      <Card title="Your week" aside={<ScoreHelp className="-my-2 -mr-2" />}>
         <div className="mb-4 flex items-center gap-5">
           <Gauge value={mine?.total ?? 0} color={member.color}>
             <span className="sr-only">Score </span>

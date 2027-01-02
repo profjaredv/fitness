@@ -9,7 +9,7 @@ import { isDate, pacificInstant } from '@/lib/time'
 import { getAuth } from '@/server/auth'
 import { checkInInput, sendCheckIn } from '@/server/check-ins'
 import { UserError } from '@/server/guard'
-import { disconnectGoogle, syncGoogleNow } from '@/server/google'
+import { disconnectGoogle, getGoogleConnection, syncGoogleNow } from '@/server/google'
 import { createInvite, emailInvite } from '@/server/invites'
 import { goalInput, setGoal } from '@/server/goals'
 import { addMember, memberInput, profileInput, removeMember, updateProfile } from '@/server/members'
@@ -17,7 +17,7 @@ import { deleteMessage, markRead, messageInput, sendMessage, sendNudge, threadFi
 import * as plans from '@/server/plans'
 import { confirmPush, hasPush, notifyMessage, removePush, savePush, subscriptionInput } from '@/server/push'
 import { dismissProgram, getNewProgram, syncNow } from '@/server/sync'
-import { disconnectTonal, setTonalEnabled } from '@/server/tonal'
+import { disconnectTonal, getTonalConnection, setTonalEnabled } from '@/server/tonal'
 import { requireAdmin, requireDevice, requireMember } from '@/server/viewer'
 import { closeReopenedWeek, reopenWeek, setVerifiedOnly } from '@/server/weeks'
 import { deleteWorkout, logWorkout, matchToday, setConfirmed, setMatch, splitCopy, updateWorkout, workoutInput } from '@/server/workouts'
@@ -327,6 +327,26 @@ export async function syncNowAction() {
   // A sync that stops partway can still have saved workouts or ended the connection.
   revalidatePath('/', 'layout')
   return result
+}
+
+export type SyncResult = { app: string; message: string }
+
+/** Syncs every app that this person has connected, at the same time. */
+export async function syncAllAction(): Promise<SyncResult[]> {
+  const member = await requireMember()
+  const now = new Date()
+  const [google, tonal] = await Promise.all([getGoogleConnection(member.id), getTonalConnection(member.id)])
+  const sync = async (app: string, status: string | undefined, start: () => Promise<unknown>) => {
+    if (!status) return []
+    if (status !== 'connected') return [{ app, message: 'Connect it again to sync.' }]
+    return [{ app, message: (await run(start))?.error ?? 'Synced.' }]
+  }
+  const results = await Promise.all([
+    sync('Google Health', google?.status, () => syncGoogleNow(member.id, now)),
+    sync('Tonal', tonal?.status, () => syncNow(member.id, now)),
+  ])
+  revalidatePath('/', 'layout')
+  return results.flat()
 }
 
 export async function dismissProgramAction(form: FormData) {

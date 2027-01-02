@@ -1,6 +1,6 @@
 import { suggestGoal } from '@/lib/goals'
 import { describe, expect, it } from 'vitest'
-import { rankByTotal, scoreWeek, sessionLoad, weekStatus, type WeekFacts, nextSessionPoints, weekGoal } from '@/lib/scoring'
+import { rankByTotal, scoreWeek, sessionLoad, weekStatus, type WeekFacts, nextSessionPoints, weekGoal, EXAMPLE } from '@/lib/scoring'
 
 const base: WeekFacts = {
   planned: 4, excused: 0, done: 4, load: 1000, minutes: 150, ratedMinutes: 150, goal: 150, previousLoads: [1000, 1000],
@@ -91,4 +91,8 @@ it('offers the points that one more planned session adds', () => {
 
 it('suggests a gentler start by age', () => {
   expect([suggestGoal('active', null), suggestGoal('active', 'adult'), suggestGoal('active', 'over65')]).toEqual([150, 150, 120])
+})
+
+it('explains itself with a week that adds up', () => {
+  expect(EXAMPLE.score).toEqual({ consistency: 18.75, goal: 20, effort: 24, accountability: 20, total: 83 })
 })
